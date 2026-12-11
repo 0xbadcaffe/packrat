@@ -71,9 +71,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         println!("Imported {count} packets");
         return Ok(());
     }
-    if !std::path::Path::new(&path).join("index.sqlite").is_file() {
-        return Err("Archive does not exist".into());
-    }
     let mut archive = PacketArchive::open_readonly(std::path::Path::new(&path))?;
     if action.as_deref() == Some("--export") {
         let output = args.next().ok_or("--export requires a new output path")?;

@@ -12,9 +12,21 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 mod policy;
 #[path = "packet_archive_reader.rs"]
 mod reader;
+#[cfg(unix)]
+#[path = "redis_recorder.rs"]
+mod redis_recorder;
 pub use policy::{ArchiveLimits, ArchiveUsage};
 pub(crate) use policy::ArchivePause;
-pub struct PacketArchive {
+
+pub struct PacketArchive(ArchiveBackend);
+
+enum ArchiveBackend {
+    Sqlite(SqliteArchive),
+    #[cfg(unix)]
+    Redis(redis_recorder::RedisReader),
+}
+
+struct SqliteArchive {
     db: Connection,
     bytes: File,
     _writer_guard: Option<File>,
@@ -63,6 +75,80 @@ fn private_file(path: &Path) -> Result<File, String> {
 
 impl PacketArchive {
     pub fn open_readonly(directory: &Path) -> Result<Self, String> {
+        #[cfg(unix)]
+        if redis_recorder::has_manifest(directory)? {
+            return redis_recorder::RedisReader::open(directory)
+                .map(|reader| Self(ArchiveBackend::Redis(reader)));
+        }
+        SqliteArchive::open_readonly(directory).map(|archive| Self(ArchiveBackend::Sqlite(archive)))
+    }
+
+    pub fn open(directory: &Path) -> Result<Self, String> {
+        SqliteArchive::open_for_policy(directory, false).map(|archive| Self(ArchiveBackend::Sqlite(archive)))
+    }
+
+    pub fn append(&mut self, packets: &[Packet]) -> Result<(), String> {
+        self.sqlite_writer()?.append(packets)
+    }
+
+    pub fn append_scoped(&mut self, capture_id: &str, packets: &[Packet]) -> Result<(), String> {
+        self.sqlite_writer()?.append_scoped(capture_id, packets)
+    }
+
+    fn sqlite_writer(&mut self) -> Result<&mut SqliteArchive, String> {
+        match &mut self.0 {
+            ArchiveBackend::Sqlite(archive) => Ok(archive),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(_) => Err("Use the flight recorder to write a Redis archive".into()),
+        }
+    }
+
+    pub fn count(&self) -> Result<u64, String> {
+        match &self.0 {
+            ArchiveBackend::Sqlite(archive) => archive.count(),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(archive) => archive.count(),
+        }
+    }
+
+    pub fn packet_ids(&self, after_id: i64, limit: usize) -> Result<Vec<i64>, String> {
+        match &self.0 {
+            ArchiveBackend::Sqlite(archive) => archive.packet_ids(after_id, limit),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(archive) => archive.packet_ids(after_id, limit),
+        }
+    }
+
+    pub fn find_host(&self, address: &str, after_id: i64, limit: usize) -> Result<Vec<i64>, String> {
+        match &self.0 {
+            ArchiveBackend::Sqlite(archive) => archive.find_host(address, after_id, limit),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(archive) => archive.find_host(address, after_id, limit),
+        }
+    }
+
+    pub fn packet(&mut self, id: i64) -> Result<Packet, String> {
+        match &mut self.0 {
+            ArchiveBackend::Sqlite(archive) => archive.packet(id),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(archive) => archive.packet(id),
+        }
+    }
+
+    pub fn packet_for_capture(&mut self, scope: &str, frame: u64) -> Result<Option<Packet>, String> {
+        if !valid_capture_id(scope) {
+            return Err("Invalid archive capture ID".into());
+        }
+        match &mut self.0 {
+            ArchiveBackend::Sqlite(archive) => archive.packet_for_capture(scope, frame),
+            #[cfg(unix)]
+            ArchiveBackend::Redis(archive) => archive.packet_for_capture(scope, frame),
+        }
+    }
+}
+
+impl SqliteArchive {
+    pub fn open_readonly(directory: &Path) -> Result<Self, String> {
         let (db, bytes) = reader::open_entries(directory)?;
         Ok(Self { db, bytes, _writer_guard: None })
     }
@@ -72,6 +158,10 @@ impl PacketArchive {
     }
 
     fn open_for_policy(directory: &Path, alert_only: bool) -> Result<Self, String> {
+        #[cfg(unix)]
+        if redis_recorder::has_manifest(directory)? {
+            return Err("This directory belongs to a Redis flight recorder".into());
+        }
         // Strip trailing separators before testing the directory itself, not its target.
         let directory = directory.components().collect::<PathBuf>();
         let mut builder = std::fs::DirBuilder::new();
@@ -252,6 +342,24 @@ struct ArchiveRecord {
     packet: Packet,
 }
 impl ArchiveWorker {
+    #[cfg(unix)]
+    pub fn open_redis(
+        directory: &Path, socket: &Path, buffer_mib: u32, limits: ArchiveLimits, alert_evidence_only: bool,
+    ) -> Result<Self, String> {
+        let backend = redis_recorder::Writer::open(directory, socket, buffer_mib, alert_evidence_only, limits)?;
+        let pause_reason = Arc::new(OnceLock::new());
+        let worker_pause = Arc::clone(&pause_reason);
+        let usage = Arc::new(RwLock::new(backend.usage()));
+        let worker_usage = Arc::clone(&usage);
+        let (sender, receiver) = std::sync::mpsc::sync_channel(ARCHIVE_QUEUE_RECORDS);
+        let worker = std::thread::spawn(move || backend.run(receiver, &worker_pause, &worker_usage));
+        Ok(Self {
+            directory: directory.to_owned(), sender: Some(sender), worker: Some(worker), pause_reason, usage,
+            recent_frames: alert_evidence_only.then(|| recent_frames(2 * ARCHIVE_QUEUE_RECORDS)),
+            pause_reported: false, alert_evidence_only,
+        })
+    }
+
     #[cfg(all(feature = "terminal-ui", feature = "real-capture"))]
     pub(crate) fn directory(&self) -> &Path {
         &self.directory
@@ -270,7 +378,7 @@ impl ArchiveWorker {
     }
 
     fn open_with_policy(directory: &Path, limits: ArchiveLimits, alert_evidence_only: bool) -> Result<Self, String> {
-        let mut archive = PacketArchive::open_for_policy(directory, alert_evidence_only)?;
+        let mut archive = SqliteArchive::open_for_policy(directory, alert_evidence_only)?;
         let mut frames = archive.count()?;
         let mut bytes = archive.bytes.metadata().map_err(|error| error.to_string())?.len();
         let pause_reason = Arc::new(OnceLock::new());
@@ -393,7 +501,9 @@ impl ArchiveWorker {
 
     pub(crate) fn reader(&self) -> Result<PacketArchive, String> {
         let archive = PacketArchive::open_readonly(&self.directory)?;
-        archive.db.busy_timeout(std::time::Duration::ZERO).map_err(|error| error.to_string())?;
+        if let ArchiveBackend::Sqlite(sqlite) = &archive.0 {
+            sqlite.db.busy_timeout(std::time::Duration::ZERO).map_err(|error| error.to_string())?;
+        }
         Ok(archive)
     }
 

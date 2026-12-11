@@ -1,4 +1,4 @@
-use super::PacketArchive;
+use super::SqliteArchive;
 use rusqlite::{Connection, OptionalExtension, params};
 
 const FULL: &str = "all_packets";
@@ -85,7 +85,7 @@ pub(super) fn bind(connection: &mut Connection, alert_only: bool, has_bytes: boo
     transaction.commit().map_err(|error| error.to_string())
 }
 
-impl PacketArchive {
+impl SqliteArchive {
     pub(super) fn contains_frame(&self, capture_id: &str, frame: u64) -> Result<bool, String> {
         self.db.prepare_cached("SELECT 1 FROM capture_frames WHERE capture_id=?1 AND frame_number=?2")
             .and_then(|mut query| query.exists(params![capture_id, frame.to_string()]))

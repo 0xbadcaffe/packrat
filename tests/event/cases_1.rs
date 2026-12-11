@@ -100,6 +100,8 @@ fn parse_startup_args_defaults_to_capture() {
             vlan_policy: Default::default(),
             capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
             capture_buffers: Default::default(),
+            record_redis_socket: None,
+            record_buffer_mib: None,
         })
     );
 }
@@ -118,6 +120,17 @@ fn parse_recorder_modes_and_capture_buffers() {
     assert!(app::parse_startup_args(["--record", "all"]).is_err());
     assert!(app::parse_startup_args(["--record", "none", "--capture-spill-mib", "16"]).is_err());
     assert!(app::parse_startup_args(["--pcap-buffer-mib", "513"]).is_err());
+    assert!(app::parse_startup_args(["--record-buffer-mib", "8"]).is_err());
+    assert!(app::parse_startup_args(["--record", "none", "--record-redis-socket", "/run/redis.sock"]).is_err());
+    #[cfg(unix)]
+    {
+        let CliAction::Run(options) = app::parse_startup_args([
+            "--record", "all", "--record-path", "frames", "--record-redis-socket", "/run/redis.sock",
+            "--record-buffer-mib", "16",
+        ]).unwrap() else { panic!("Expected run options") };
+        assert_eq!(options.record_redis_socket, Some("/run/redis.sock".into()));
+        assert_eq!(options.record_buffer_mib, Some(16));
+    }
     if cfg!(feature = "real-capture") {
         let CliAction::Run(options) = app::parse_startup_args([
             "--record", "all", "--record-path", "frames", "--capture-spill-mib", "64",
@@ -155,6 +168,8 @@ fn parse_startup_args_enables_simulation() {
             vlan_policy: Default::default(),
             capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
             capture_buffers: Default::default(),
+            record_redis_socket: None,
+            record_buffer_mib: None,
         })
     );
     assert_eq!(
@@ -183,6 +198,8 @@ fn parse_startup_args_enables_simulation() {
             vlan_policy: Default::default(),
             capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
             capture_buffers: Default::default(),
+            record_redis_socket: None,
+            record_buffer_mib: None,
         })
     );
 }
@@ -233,6 +250,8 @@ fn parse_startup_args_accepts_local_telemetry_listener() {
             vlan_policy: Default::default(),
             capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
             capture_buffers: Default::default(),
+            record_redis_socket: None,
+            record_buffer_mib: None,
         })
     );
 }
@@ -266,6 +285,8 @@ fn parse_startup_args_accepts_key_log_path() {
             vlan_policy: Default::default(),
             capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
             capture_buffers: Default::default(),
+            record_redis_socket: None,
+            record_buffer_mib: None,
         })
     );
 }

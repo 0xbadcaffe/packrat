@@ -59,6 +59,27 @@ packrat --capture-queue-packets 65536 --pcap-buffer-mib 64 \
   --capture-spill-mib 256 --archive-max-mib 4096 --archive-max-frames 4000000
 ```
 
+On Unix, select Redis 7.2 or later for the recorder with
+`--record-redis-socket /absolute/path/to/redis.sock`. Give Redis a persistent
+data directory, enable `appendonly yes` and `appendfsync everysec`, and use
+`maxmemory-policy noeviction`. Keep the socket private to the recorder and its
+operators. Start Redis before Packrat after reboot and keep both the Redis data
+directory and `--record-path` on persistent storage.
+
+`--record-buffer-mib` sets each file-backed mmap buffer to 2–64 MiB, with an
+8 MiB default. Packrat sends the buffer to Redis when the next frame would exceed
+its capacity. It checkpoints partially filled buffers locally about once per
+second and at clean shutdown. A reboot restores these pending records from the
+recorder directory. Full buffers are kept locally until Redis confirms AOF sync.
+Changing the size takes effect on the next buffer after any recovered partial
+buffer fills. The analysis spill continues to use `--capture-spill-mib`.
+
+```bash
+packrat --record all --record-path "$HOME/.local/share/packrat/redis-recorder" \
+  --record-redis-socket /run/redis/packrat.sock --record-buffer-mib 16
+packrat-archive "$HOME/.local/share/packrat/redis-recorder" --export recording.pcapng
+```
+
 Useful startup combinations:
 
 ```bash

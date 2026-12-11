@@ -55,6 +55,17 @@ cc -O3 scripts/benchmark-flight-recorder.c -o /tmp/packrat-recorder-bench \
 /tmp/packrat-recorder-bench
 ```
 
+Run the archive-worker comparison and Redis restart tests with a local Redis
+7.2+ executable. Set `TMPDIR` to a directory on the filesystem being measured.
+The harness uses private temporary sockets and directories and launches its own
+Redis processes.
+
+```bash
+PACKRAT_TEST_REDIS_SERVER=/path/to/redis-server \
+  cargo test --locked --release --test redis_recorder_tests -- \
+  --ignored --test-threads=1 --nocapture
+```
+
 ### Analyzer with explicit simulation
 
 The default Cargo feature set has no libpcap dependency:

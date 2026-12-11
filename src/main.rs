@@ -42,6 +42,13 @@ async fn main() -> Result<()> {
         .archive_path
         .as_ref()
         .map(|path| {
+            #[cfg(unix)]
+            if let Some(socket) = options.record_redis_socket.as_ref() {
+                return storage::packet_archive::ArchiveWorker::open_redis(
+                    path, socket, options.record_buffer_mib.unwrap_or(8), options.archive_limits,
+                    options.archive_alert_evidence_only,
+                );
+            }
             if options.archive_alert_evidence_only {
                 storage::packet_archive::ArchiveWorker::open_alert_evidence(path, options.archive_limits)
             } else {

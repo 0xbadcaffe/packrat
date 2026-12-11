@@ -38,6 +38,8 @@ pub struct StartupOptions {
     pub vlan_policy: crate::analysis::vlan::VlanPolicy,
     pub capture_queue_packets: usize,
     pub capture_buffers: crate::capture::CaptureBuffers,
+    pub record_redis_socket: Option<std::path::PathBuf>,
+    pub record_buffer_mib: Option<u32>,
 }
 
 pub fn usage() -> String {
@@ -49,6 +51,8 @@ pub fn usage() -> String {
         "      --capture-spill-mib N      temporary FIFO overflow for native live capture with --record all (1-4096)\n",
         "      --record MODE              none, all, or suspicious (default: none)\n",
         "      --record-path PATH         archive directory for all or suspicious recording\n",
+        "      --record-redis-socket PATH use local Redis AOF for full recorder buffers (Unix)\n",
+        "      --record-buffer-mib N     Redis recorder mmap batch size (2-64, default: 8)\n",
     );
     let base = usage_base();
     base.replace("      --key-log", "      --project PATH          open a saved project offline (standalone option)\n      --key-log")
@@ -92,6 +96,8 @@ where
         vlan_policy: Default::default(),
         capture_queue_packets: crate::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
         capture_buffers: Default::default(),
+        record_redis_socket: None,
+        record_buffer_mib: None,
     };
     if args.iter().any(|arg| arg == "--project") {
         let [flag, path] = args.as_slice() else {
@@ -143,6 +149,21 @@ where
                 if record_path.replace(path).is_some() {
                     return Err("Specify --record-path only once".into());
                 }
+            }
+            "--record-redis-socket" => {
+                index += 1;
+                let socket = args.get(index).map(std::path::PathBuf::from).filter(|path| path.is_absolute())
+                    .ok_or("--record-redis-socket requires an absolute Unix socket path")?;
+                if options.record_redis_socket.replace(socket).is_some() {
+                    return Err("Specify --record-redis-socket only once".into());
+                }
+            }
+            "--record-buffer-mib" => {
+                index += 1;
+                let value = args.get(index).and_then(|value| value.parse::<u32>().ok())
+                    .filter(|value| (2..=64).contains(value))
+                    .ok_or("--record-buffer-mib requires an integer between 2 and 64")?;
+                options.record_buffer_mib = Some(value);
             }
             "--archive" | "--archive-alert-evidence" => {
                 let flag = &args[index];
@@ -289,6 +310,12 @@ where
     }
     if options.archive_path.is_none() && archive_limits_set {
         return Err("Archive limits require an enabled recorder".into());
+    }
+    if options.record_redis_socket.is_some() && (!cfg!(unix) || !matches!(record, Some("all" | "suspicious"))) {
+        return Err("--record-redis-socket requires --record all or --record suspicious on Unix".into());
+    }
+    if options.record_buffer_mib.is_some() && options.record_redis_socket.is_none() {
+        return Err("--record-buffer-mib requires --record-redis-socket PATH".into());
     }
     if options.capture_buffers.spill_mib.is_some()
         && (options.mode != StartupMode::Capture || options.capture_helper_path.is_some()

@@ -5,7 +5,7 @@ use std::fs::{File, Metadata, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use super::{PacketArchive, valid_capture_id};
+use super::{SqliteArchive, valid_capture_id};
 use crate::net::packet::Packet;
 
 pub(super) const MAX_ARCHIVE_ROW_BYTES: i32 = 256 * 1024;
@@ -31,7 +31,19 @@ pub(super) fn encode_metadata(packet: &Packet, capture_id: Option<&str>) -> Resu
     serde_json::to_string(&PacketMetadata { packet, archive_origin }).map_err(|error| error.to_string())
 }
 
-impl PacketArchive {
+pub(super) fn decode_metadata(metadata: &[u8], bytes: Vec<u8>, scope: Option<&str>) -> Result<Packet, String> {
+    let PacketMetadata { mut packet, archive_origin } =
+        serde_json::from_slice(metadata).map_err(|error| error.to_string())?;
+    if let Some((expected, origin)) = scope.zip(archive_origin)
+        && origin.capture_id.as_deref() != Some(expected)
+    {
+        return Err("Archive capture index points to a different capture scope".into());
+    }
+    packet.bytes = bytes;
+    Ok(packet)
+}
+
+impl SqliteArchive {
     pub fn packet(&mut self, id: i64) -> Result<Packet, String> {
         self.read_packet(id, None)
     }
@@ -45,21 +57,13 @@ impl PacketArchive {
         if !(0..=1_048_576).contains(&length) || offset < 0 {
             return Err("Invalid archived packet length".into());
         }
-        let PacketMetadata { mut packet, archive_origin } =
-            serde_json::from_str(&metadata).map_err(|error| error.to_string())?;
-        if let Some((expected, origin)) = scope.zip(archive_origin)
-            && origin.capture_id.as_deref() != Some(expected)
-        {
-            return Err("Archive capture index points to a different capture scope".into());
-        }
         let mut bytes = vec![0; length as usize];
         self.bytes.seek(SeekFrom::Start(offset as u64)).map_err(|error| error.to_string())?;
         self.bytes.read_exact(&mut bytes).map_err(|error| error.to_string())?;
         if format!("{:x}", Sha256::digest(&bytes)) != digest {
             return Err("Packet archive integrity check failed".into());
         }
-        packet.bytes = bytes;
-        Ok(packet)
+        decode_metadata(metadata.as_bytes(), bytes, scope)
     }
 
     pub fn packet_for_capture(&mut self, capture_id: &str, frame_number: u64) -> Result<Option<Packet>, String> {
