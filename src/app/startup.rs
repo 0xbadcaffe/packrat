@@ -32,14 +32,24 @@ pub struct StartupOptions {
     pub endpoint_evidence_path: Option<std::path::PathBuf>,
     pub archive_path: Option<std::path::PathBuf>,
     pub archive_alert_evidence_only: bool,
+    pub archive_all_alerts: bool,
     pub archive_evidence_rules: Vec<String>,
     pub archive_limits: crate::storage::packet_archive::ArchiveLimits,
     pub vlan_policy: crate::analysis::vlan::VlanPolicy,
+    pub capture_queue_packets: usize,
+    pub capture_buffers: crate::capture::CaptureBuffers,
 }
 
 pub fn usage() -> String {
-    let endpoint_help =
-        "      --endpoint-evidence PATH import endpoint impact evidence as NDJSON\n      --single-tag-interface NAME  flag stacked VLAN tags on an exact capture interface; repeatable\n";
+    let endpoint_help = concat!(
+        "      --endpoint-evidence PATH import endpoint impact evidence as NDJSON\n",
+        "      --single-tag-interface NAME  flag stacked VLAN tags on an exact capture interface; repeatable\n",
+        "      --capture-queue-packets N   live in-memory queue (256-131072, default: 32768)\n",
+        "      --pcap-buffer-mib N        kernel capture buffer (1-512, default: 32)\n",
+        "      --capture-spill-mib N      temporary FIFO overflow for native live capture with --record all (1-4096)\n",
+        "      --record MODE              none, all, or suspicious (default: none)\n",
+        "      --record-path PATH         archive directory for all or suspicious recording\n",
+    );
     let base = usage_base();
     base.replace("      --key-log", "      --project PATH          open a saved project offline (standalone option)\n      --key-log")
         .replace("      --socket-events", &format!("{endpoint_help}      --archive PATH           retain packets and SQLite index (pauses at limits)\n      --archive-alert-evidence PATH  retain referenced HIGH/CRITICAL alert frames, not restored cases\n      --archive-evidence-rule RULE_ID  also retain referenced frames for this rule (up to 16, selective archive only)\n      --archive-max-mib N      archived packet bytes in MiB (default: 256)\n      --archive-max-frames N   total indexed frames (default: 100000)\n      --socket-events"))
@@ -76,9 +86,12 @@ where
         endpoint_evidence_path: None,
         archive_path: None,
         archive_alert_evidence_only: false,
+        archive_all_alerts: false,
         archive_evidence_rules: Vec::new(),
         archive_limits: Default::default(),
         vlan_policy: Default::default(),
+        capture_queue_packets: crate::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+        capture_buffers: Default::default(),
     };
     if args.iter().any(|arg| arg == "--project") {
         let [flag, path] = args.as_slice() else {
@@ -92,9 +105,45 @@ where
         return Ok(CliAction::Run(options));
     }
     let mut archive_limits_set = false;
+    let mut record = None;
+    let mut record_path = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
+            "--capture-queue-packets" | "--pcap-buffer-mib" | "--capture-spill-mib" => {
+                let flag = args[index].as_str();
+                let range = match flag {
+                    "--capture-queue-packets" => 256..=131_072,
+                    "--pcap-buffer-mib" => 1..=512,
+                    _ => 1..=4096,
+                };
+                index += 1;
+                let value = args.get(index).and_then(|value| value.parse::<u32>().ok())
+                    .filter(|value| range.contains(value))
+                    .ok_or_else(|| format!("{flag} requires an integer between {} and {}", range.start(), range.end()))?;
+                match flag {
+                    "--capture-queue-packets" => options.capture_queue_packets = value as usize,
+                    "--pcap-buffer-mib" => options.capture_buffers.pcap_mib = Some(value),
+                    _ => options.capture_buffers.spill_mib = Some(value),
+                }
+            }
+            "--record" => {
+                index += 1;
+                let mode = args.get(index).map(String::as_str)
+                    .filter(|mode| matches!(*mode, "none" | "all" | "suspicious"))
+                    .ok_or("--record requires none, all, or suspicious")?;
+                if record.replace(mode).is_some() {
+                    return Err("Specify --record only once".into());
+                }
+            }
+            "--record-path" => {
+                index += 1;
+                let path = args.get(index).filter(|path| !path.is_empty() && !path.starts_with('-'))
+                    .ok_or("--record-path requires a directory")?;
+                if record_path.replace(path).is_some() {
+                    return Err("Specify --record-path only once".into());
+                }
+            }
             "--archive" | "--archive-alert-evidence" => {
                 let flag = &args[index];
                 if options.archive_path.is_some() {
@@ -224,8 +273,28 @@ where
         }
         index += 1;
     }
+    if let Some(mode) = record {
+        if options.archive_path.is_some() {
+            return Err("Choose --record or a legacy --archive option".into());
+        }
+        if mode != "none" {
+            options.archive_path = Some(record_path.ok_or("Recording requires --record-path PATH")?.into());
+            options.archive_alert_evidence_only = mode == "suspicious";
+            options.archive_all_alerts = mode == "suspicious";
+        } else if record_path.is_some() {
+            return Err("--record none does not use --record-path".into());
+        }
+    } else if record_path.is_some() {
+        return Err("--record-path requires --record all or --record suspicious".into());
+    }
     if options.archive_path.is_none() && archive_limits_set {
-        return Err("Archive limits require --archive PATH or --archive-alert-evidence PATH".into());
+        return Err("Archive limits require an enabled recorder".into());
+    }
+    if options.capture_buffers.spill_mib.is_some()
+        && (options.mode != StartupMode::Capture || options.capture_helper_path.is_some()
+            || record != Some("all") || !cfg!(feature = "real-capture"))
+    {
+        return Err("--capture-spill-mib requires native live capture with --record all".into());
     }
     validate_archive_evidence_rules(options.archive_alert_evidence_only, &options.archive_evidence_rules)?;
     Ok(CliAction::Run(options))

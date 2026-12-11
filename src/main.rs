@@ -14,7 +14,7 @@ use tokio::time;
 use packrat_tui::{analysis, app, event, storage, ui};
 
 use app::{App, CliAction};
-use packrat_tui::{net::packet::Packet, tabs::Tab};
+use packrat_tui::net::packet::Packet;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
@@ -51,10 +51,11 @@ async fn main() -> Result<()> {
         .transpose()
         .map_err(anyhow::Error::msg)?;
 
-    let (packet_tx, mut packet_rx) = tokio::sync::mpsc::channel::<Packet>(10_000);
+    let (packet_tx, mut packet_rx) = tokio::sync::mpsc::channel::<Packet>(options.capture_queue_packets);
     let mut app = App::new_with_mode(packet_tx, options.mode);
+    app.capture_buffers = options.capture_buffers;
     if let Some(archive) = packet_archive {
-        app.set_packet_archive_with_rules(archive, options.archive_evidence_rules)
+        app.set_packet_recorder(archive, options.archive_evidence_rules, options.archive_all_alerts)
             .map_err(anyhow::Error::msg)?;
     }
     app.traffic_latch.mode = options.latch_mode;
@@ -138,12 +139,9 @@ async fn run_loop(
             redraw_period = configured_period;
             redraw_interval = time::interval(redraw_period);
         }
-        let previous_packet_count = app.packet_counter;
         app.poll_analysis();
         app.dispatch_capture(packet_rx, &mut pending_packet)
             .map_err(anyhow::Error::msg)?;
-        redraw_pending |= app.active_tab == Tab::Packets
-            && app.packet_counter != previous_packet_count;
         if redraw_pending && let Some(view) = app.try_view().map_err(anyhow::Error::msg)? {
             terminal.draw(|f| ui::draw_view(f, &view))?;
             redraw_pending = false;
@@ -159,7 +157,6 @@ async fn run_loop(
             } => {}
             _ = tick_interval.tick() => {
                 app.tick();
-                redraw_pending = true;
             }
             _ = redraw_interval.tick() => {
                 redraw_pending = true;

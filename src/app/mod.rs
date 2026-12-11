@@ -248,6 +248,7 @@ pub struct App {
     pub preferred_workspace: Workspace,
     pub ui_refresh_ms: u64,
     pub capture_timeout_ms: u64,
+    pub capture_buffers: crate::capture::CaptureBuffers,
     pub save_alerts: bool,
     alert_session_id: std::sync::Arc<str>,
     alert_save_error_reported: Option<String>,

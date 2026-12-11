@@ -5,6 +5,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut interface = None;
     let mut filter = None;
     let mut timeout_ms = packrat_tui::storage::theme_store::DEFAULT_CAPTURE_TIMEOUT_MS;
+    let mut pcap_mib = packrat_tui::capture::DEFAULT_PCAP_BUFFER_MIB;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -14,6 +15,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 index += 1;
                 timeout_ms = args.get(index).ok_or("--timeout-ms requires a value")?.parse()?;
             }
+            "--pcap-buffer-mib" => {
+                index += 1;
+                pcap_mib = args.get(index).and_then(|value| value.parse().ok())
+                    .filter(|value| (1..=512).contains(value))
+                    .ok_or("--pcap-buffer-mib requires an integer from 1 to 512")?;
+            }
             unknown => return Err(format!("unknown argument: {unknown}").into()),
         }
         index += 1;
@@ -21,6 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let interface = interface.ok_or("--interface is required")?;
     let mut capture = pcap::Capture::from_device(interface.as_str())?
         .promisc(true).snaplen(65_535)
+        .buffer_size((pcap_mib * 1024 * 1024) as i32)
         .timeout(timeout_ms.clamp(
             packrat_tui::storage::theme_store::MIN_CAPTURE_TIMEOUT_MS,
             packrat_tui::storage::theme_store::MAX_CAPTURE_TIMEOUT_MS,

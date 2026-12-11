@@ -32,6 +32,7 @@ pub(crate) struct CaptureCounters {
     pub pcap_buffer_drops: Option<u32>,
     pub truncated_frames: Option<u64>,
     pub queue_full_packets: Option<u64>,
+    pub spilled_packets: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,6 +61,7 @@ pub struct TelemetrySnapshot {
     pub pcap_buffer_drops: Option<u32>,
     pub capture_truncated_frames: Option<u64>,
     pub capture_queue_full_packets: Option<u64>,
+    pub capture_spilled_packets: Option<u64>,
     pub alert_saving: bool,
     pub alert_save_failed: bool,
     pub alert_save_failures: u64,
@@ -159,7 +161,12 @@ impl TelemetrySnapshot {
         }
         if let Some(packets) = self.capture_queue_full_packets {
             metrics.push_str(&format!(
-                "# TYPE packrat_capture_queue_full_packets_total counter\npackrat_capture_queue_full_packets_total {packets}\n"
+                "# HELP packrat_capture_queue_full_packets_total Packets that encountered capture backpressure.\n# TYPE packrat_capture_queue_full_packets_total counter\npackrat_capture_queue_full_packets_total {packets}\n"
+            ));
+        }
+        if let Some(packets) = self.capture_spilled_packets {
+            metrics.push_str(&format!(
+                "# TYPE packrat_capture_spilled_packets_total counter\npackrat_capture_spilled_packets_total {packets}\n"
             ));
         }
         if let Some(cache) = self.tcp_stream_cache {
@@ -217,6 +224,7 @@ impl TelemetryHub {
             snapshot.pcap_buffer_drops = counters.pcap_buffer_drops;
             snapshot.capture_truncated_frames = counters.truncated_frames;
             snapshot.capture_queue_full_packets = counters.queue_full_packets;
+            snapshot.capture_spilled_packets = counters.spilled_packets;
         }
     }
 
@@ -263,6 +271,7 @@ impl TelemetryHub {
             "pcap_buffer_drops": snapshot.pcap_buffer_drops,
             "capture_truncated_frames": snapshot.capture_truncated_frames,
             "capture_queue_full_packets": snapshot.capture_queue_full_packets,
+            "capture_spilled_packets": snapshot.capture_spilled_packets,
             "alert_saving": snapshot.alert_saving,
             "alert_save_failed": snapshot.alert_save_failed,
             "alert_save_failures": fresh.then_some(snapshot.alert_save_failures),

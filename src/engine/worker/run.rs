@@ -1,6 +1,9 @@
 use super::*;
 use crate::engine::PacketDisposition;
 use std::collections::VecDeque;
+use std::time::Instant;
+
+const SNAPSHOT_INTERVAL: Duration = Duration::from_millis(50);
 
 pub(super) fn run(
     shared: ReadCore,
@@ -18,6 +21,7 @@ pub(super) fn run(
     let mut analyzed = 0;
     let mut skipped = 0;
     let mut dirty = false;
+    let mut next_snapshot = Instant::now() + SNAPSHOT_INTERVAL;
     let mut response_eligible = true;
     loop {
         if cancel.load(Ordering::Acquire) {
@@ -29,6 +33,7 @@ pub(super) fn run(
                 if dirty {
                     let core = shared.0.lock().map_err(|_| "Analysis state poisoned")?;
                     publish(&core, monitor, generation, sequence, analyzed, skipped);
+                    next_snapshot = Instant::now() + SNAPSHOT_INTERVAL;
                     dirty = false;
                 }
                 continue;
@@ -139,6 +144,7 @@ pub(super) fn run(
                 skipped = 0;
                 response_eligible = true;
                 publish(&core, monitor, generation, sequence, analyzed, skipped);
+                next_snapshot = Instant::now() + SNAPSHOT_INTERVAL;
                 dirty = false;
                 continue;
             }
@@ -165,8 +171,9 @@ pub(super) fn run(
         if writer.is_none() && core.alert_save_error.is_some() {
             core.alert_write_backlog.extend(std::mem::take(&mut pending_alerts));
         }
-        if dirty && sequence % 32 == 0 {
+        if dirty && Instant::now() >= next_snapshot {
             publish(&core, monitor, generation, sequence, analyzed, skipped);
+            next_snapshot = Instant::now() + SNAPSHOT_INTERVAL;
             dirty = false;
         }
         drop(core);

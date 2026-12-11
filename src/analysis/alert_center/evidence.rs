@@ -24,7 +24,7 @@ impl AlertCenter {
                 && item.first_packet == opening_frame && item.packet_refs.contains(&probe_frame)
         }) else { return };
         if !retain_packet_ref(item, evidence_frame) { return; }
-        if item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref())
+        if (self.archive_all_alerts || item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref()))
             && !self.pending_pins.contains(&item.id)
         {
             self.pending_pins.push(item.id);

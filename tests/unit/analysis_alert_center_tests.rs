@@ -159,6 +159,23 @@ fn stronger_priority_with_new_evidence_reopens_only_resolved_findings() {
 }
 
 #[test]
+fn suspicious_recording_queues_lower_severity_evidence() {
+    let mut center = AlertCenter {
+        capture_id: Some("capture-a".into()),
+        archive_evidence_rules: Some(Vec::new()),
+        archive_all_alerts: true,
+        ..Default::default()
+    };
+    center.record_correlated(1, 1.0, "IDS", "MEDIUM", "Finding", "first", "flow");
+    let id = center.items[0].id;
+    assert_eq!(center.drain_pending_pins(), [id]);
+    assert!(!center.items[0].is_priority_evidence());
+    center.record_correlated(2, 2.0, "IDS", "MEDIUM", "Finding", "repeat", "flow");
+    assert_eq!(center.drain_pending_pins(), [id]);
+    assert_eq!(center.items[0].evidence_frame_numbers(), [1, 2]);
+}
+
+#[test]
 fn a_priority_increase_without_new_packet_evidence_preserves_the_review_decision() {
     let mut center = AlertCenter::default();
     center.record_correlated(1, 1.0, "IDS", "HIGH", "Finding", "first", "flow");

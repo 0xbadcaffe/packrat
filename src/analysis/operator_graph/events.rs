@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 
 impl OperatorGraphEngine {
     /// Called per-packet to create/update host flow relationships.
@@ -17,24 +18,16 @@ impl OperatorGraphEngine {
             return;
         }
 
-        let src_id = self.ensure_node(
-            format!("Host:{src}"),
-            src.to_string(),
-            ts,
-            GraphNodeData::Host(HostNodeData {
-                ips: vec![src.to_string()],
+        let mut key = std::mem::take(&mut self.packet_key);
+        let [src_id, dst_id] = [src, dst].map(|address| {
+            key.clear();
+            key.push_str("Host:");
+            key.push_str(address);
+            self.touch_packet_node(&key, ts, || (address.to_owned(), GraphNodeData::Host(HostNodeData {
+                ips: vec![address.to_owned()],
                 ..Default::default()
-            }),
-        );
-        let dst_id = self.ensure_node(
-            format!("Host:{dst}"),
-            dst.to_string(),
-            ts,
-            GraphNodeData::Host(HostNodeData {
-                ips: vec![dst.to_string()],
-                ..Default::default()
-            }),
-        );
+            })))
+        });
 
         let pkt_ev = GraphEvidenceRef::Packet(PacketRef(pkt_no));
         self.add_node_evidence(src_id, pkt_ev.clone());
@@ -49,31 +42,43 @@ impl OperatorGraphEngine {
             bytes,
         );
         if let Some(e) = self.edges.get_mut(&eid) {
-            e.meta.protocol = Some(proto.to_string());
+            if e.meta.protocol.as_deref() != Some(proto) {
+                e.meta.protocol = Some(proto.to_string());
+            }
             e.meta.port = dport;
         }
         self.add_edge_evidence(eid, pkt_ev);
 
         // Service node for destination port
         if let Some(port) = dport {
-            let svc_key = format!("Service:{dst}:{port}/{proto}");
-            let svc_label = format!("{dst}:{port}/{proto}");
-            let svc_id = self.ensure_node(
-                svc_key,
-                svc_label,
-                ts,
+            key.clear();
+            write!(&mut key, "Service:{dst}:{port}/{proto}").expect("write to String");
+            let svc_id = self.touch_packet_node(&key, ts, || (
+                key["Service:".len()..].to_owned(),
                 GraphNodeData::Service(ServiceNodeData {
                     protocol: proto.to_string(),
                     port,
                     host_ip: dst.to_string(),
                     role: known_service_role(port, proto),
                 }),
-            );
+            ));
             self.ensure_edge(dst_id, svc_id, GraphEdgeKind::BelongsToHost, ts, 1.0, 0);
             self.ensure_edge(src_id, svc_id, GraphEdgeKind::UsesService, ts, 1.0, bytes);
         }
 
+        self.packet_key = key;
         self.total_events += 1;
+    }
+
+    fn touch_packet_node(
+        &mut self, key: &str, ts: Timestamp, create: impl FnOnce() -> (String, GraphNodeData),
+    ) -> GraphNodeId {
+        if let Some(&id) = self.key_index.get(key) {
+            self.nodes.get_mut(&id).unwrap().touch(ts);
+            return id;
+        }
+        let (label, data) = create();
+        self.ensure_node(key.to_owned(), label, ts, data)
     }
 
     // ─── Higher-level ingestion ───────────────────────────────────────────────

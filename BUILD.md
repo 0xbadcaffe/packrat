@@ -41,6 +41,20 @@ cargo flamegraph --profile profiling --bin packrat-profile -- \
 Linux CI runs the Valgrind gate and publishes the flamegraph plus a ranked
 `perf` symbol report as the `packrat-linux-profile` artifact.
 
+The Linux flight-recorder benchmark compares durable SQLite WAL with a separate
+raw payload file against durable LMDB packet blobs. It also compares mmap and
+buffered io_uring overflow round trips at frame and batch granularity. Compile
+with the SQLite, LMDB, and liburing development headers, then run on the intended
+recorder filesystem. Each run writes 32,768 synthetic 1,440-byte frames in
+256-frame transactions. The database comparison uses a minimal index and omits
+the production recorder's secondary indexes, frame hashing, and metadata encoding.
+
+```bash
+cc -O3 scripts/benchmark-flight-recorder.c -o /tmp/packrat-recorder-bench \
+  -lsqlite3 -llmdb -luring
+/tmp/packrat-recorder-bench
+```
+
 ### Analyzer with explicit simulation
 
 The default Cargo feature set has no libpcap dependency:

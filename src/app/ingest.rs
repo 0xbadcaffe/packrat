@@ -13,17 +13,30 @@ impl App {
         archive: crate::storage::packet_archive::ArchiveWorker,
         rules: Vec<String>,
     ) -> Result<(), String> {
+        self.set_packet_recorder(archive, rules, false)
+    }
+
+    pub fn set_packet_recorder(
+        &mut self,
+        archive: crate::storage::packet_archive::ArchiveWorker,
+        rules: Vec<String>,
+        all_alerts: bool,
+    ) -> Result<(), String> {
         if self.analysis_worker.is_some() || self.packet_archive.is_some() {
             return Err("Set the packet archive before starting background analysis".into());
         }
         let selective = archive.alert_evidence_only();
         super::startup::validate_archive_evidence_rules(selective, &rules)?;
+        if all_alerts && !selective {
+            return Err("Suspicious recording requires an alert-evidence archive".into());
+        }
         let capture_id = self.capture_id.clone().unwrap_or_else(Self::new_capture_id);
         self.capture_frame_high_water = self.packets.iter().map(|packet| packet.no).max().unwrap_or(0);
         self.capture_id = Some(capture_id.clone());
         self.configure_core(move |core| {
             core.alert_center.capture_id = Some(capture_id.to_string());
             core.alert_center.archive_evidence_rules = selective.then_some(rules);
+            core.alert_center.archive_all_alerts = all_alerts;
         });
         self.last_alert_archive_check = None;
         self.packet_archive = Some(archive);

@@ -16,6 +16,7 @@ pub(crate) struct CaptureStats {
     link_type: AtomicU64,
     truncated_frames: AtomicU64,
     queue_full_packets: AtomicU64,
+    spilled_packets: AtomicU64,
 }
 
 impl Default for CaptureStats {
@@ -25,6 +26,7 @@ impl Default for CaptureStats {
             link_type: AtomicU64::new(u64::MAX),
             truncated_frames: AtomicU64::new(0),
             queue_full_packets: AtomicU64::new(0),
+            spilled_packets: AtomicU64::new(u64::MAX),
         }
     }
 }
@@ -58,6 +60,16 @@ impl CaptureStats {
     #[cfg(feature = "real-capture")]
     pub(crate) fn observe_queue_full(&self) {
         self.queue_full_packets.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "real-capture")]
+    pub(crate) fn publish_spill(&self, count: u64) {
+        self.spilled_packets.store(count, Ordering::Relaxed);
+    }
+
+    #[cfg(feature = "real-capture")]
+    pub(crate) fn observe_spilled_packet(&self) {
+        self.spilled_packets.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -110,6 +122,11 @@ impl CaptureTask {
         self.link_type().map(|_| self.stats.queue_full_packets.load(Ordering::Relaxed))
     }
 
+    pub(crate) fn spilled_packets(&self) -> Option<u64> {
+        let count = self.stats.spilled_packets.load(Ordering::Relaxed);
+        (count != u64::MAX).then_some(count)
+    }
+
     pub fn result(&mut self) -> Option<Result<(), String>> {
         (&mut self.handle).now_or_never().map(|result| result.unwrap_or_else(|error| Err(format!("Capture worker failed: {error}"))))
     }
@@ -126,8 +143,19 @@ impl Drop for CaptureTask {
 
 #[cfg(feature = "real-capture")]
 pub mod live;
+#[cfg(feature = "real-capture")]
+mod spill;
 pub mod helper;
 pub mod pcapng;
+
+pub const DEFAULT_CAPTURE_QUEUE_PACKETS: usize = 32_768;
+pub const DEFAULT_PCAP_BUFFER_MIB: u32 = 32;
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct CaptureBuffers {
+    pub pcap_mib: Option<u32>,
+    pub spill_mib: Option<u32>,
+}
 pub mod dispatch;
 
 /// Anything that can deliver packets onto a channel.

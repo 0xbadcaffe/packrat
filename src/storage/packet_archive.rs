@@ -163,26 +163,35 @@ impl PacketArchive {
             .bytes
             .seek(SeekFrom::End(0))
             .map_err(|error| error.to_string())?;
-        for (capture_id, packet) in entries.clone() {
-            let metadata = reader::encode_metadata(packet, capture_id)?;
-            let digest = format!("{:x}", Sha256::digest(&packet.bytes));
-            let frame_number = packet.no.to_string();
-            transaction.execute("INSERT INTO packets(frame_number,timestamp,source,destination,protocol,byte_offset,byte_length,sha256,metadata)
-                VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)", params![frame_number, packet.timestamp,
-                packet.src, packet.dst, packet.protocol, i64::try_from(offset).map_err(|_| "Archive offset exceeds SQLite range")?, packet.bytes.len() as i64, digest, metadata])
-                .map_err(|error| error.to_string())?;
-            if let Some(capture_id) = capture_id {
-                transaction.execute(
-                    "INSERT INTO capture_frames(capture_id,frame_number,packet_id) VALUES (?1,?2,?3)",
-                    params![capture_id, frame_number, transaction.last_insert_rowid()],
-                ).map_err(|error| format!("Index archived capture frame: {error}"))?;
+        {
+            let mut packet_index = transaction.prepare_cached(
+                "INSERT INTO packets(frame_number,timestamp,source,destination,protocol,byte_offset,byte_length,sha256,metadata)
+                VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            ).map_err(|error| error.to_string())?;
+            let mut frame_index = transaction.prepare_cached(
+                "INSERT INTO capture_frames(capture_id,frame_number,packet_id) VALUES (?1,?2,?3)",
+            ).map_err(|error| error.to_string())?;
+            for (capture_id, packet) in entries.clone() {
+                let metadata = reader::encode_metadata(packet, capture_id)?;
+                let digest = format!("{:x}", Sha256::digest(&packet.bytes));
+                let frame_number = packet.no.to_string();
+                let sql_offset = i64::try_from(offset).map_err(|_| "Archive offset exceeds SQLite range")?;
+                packet_index.execute(params![frame_number, packet.timestamp, packet.src, packet.dst,
+                    packet.protocol, sql_offset, packet.bytes.len() as i64, digest, metadata])
+                    .map_err(|error| error.to_string())?;
+                if let Some(capture_id) = capture_id {
+                    frame_index.execute(params![capture_id, frame_number, transaction.last_insert_rowid()])
+                        .map_err(|error| format!("Index archived capture frame: {error}"))?;
+                }
+                offset += packet.bytes.len() as u64;
             }
-            offset += packet.bytes.len() as u64;
         }
-        for (_, packet) in entries {
-            self.bytes
-                .write_all(&packet.bytes)
-                .map_err(|error| error.to_string())?;
+        {
+            let mut bytes = std::io::BufWriter::with_capacity(128 * 1024, &mut self.bytes);
+            for (_, packet) in entries {
+                bytes.write_all(&packet.bytes).map_err(|error| error.to_string())?;
+            }
+            bytes.flush().map_err(|error| error.to_string())?;
         }
         self.bytes.sync_data().map_err(|error| error.to_string())?;
         transaction.commit().map_err(|error| error.to_string())
@@ -243,6 +252,11 @@ struct ArchiveRecord {
     packet: Packet,
 }
 impl ArchiveWorker {
+    #[cfg(all(feature = "terminal-ui", feature = "real-capture"))]
+    pub(crate) fn directory(&self) -> &Path {
+        &self.directory
+    }
+
     pub fn open(directory: &Path) -> Result<Self, String> {
         Self::open_with_limits(directory, ArchiveLimits::default())
     }

@@ -261,7 +261,7 @@ impl StreamAssembler {
         let direct_offset = matches!(payload.first_chunk::<12>(), Some(b"HTTP/1.1 401" | b"HTTP/1.0 401"))
             .then_some(sequence.wrapping_sub(initial) as usize).filter(|&offset| offset < data.len());
         if direct_offset.is_none() && (data.len() <= previous
-            || !data[previous.saturating_sub(3)..].windows(4).any(|bytes| bytes == b"\r\n\r\n")
+            || memchr::memmem::find(&data[previous.saturating_sub(3)..], b"\r\n\r\n").is_none()
             || !data[previous.saturating_sub(16_384)..].windows(12)
                 .any(|bytes| matches!(bytes, b"HTTP/1.1 401" | b"HTTP/1.0 401")))
         {

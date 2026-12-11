@@ -48,7 +48,7 @@ impl App {
                     filter: None,
                     timeout_ms: self.capture_timeout_ms,
                 };
-                self.capture_handle = Some(source.run(self.packet_tx.clone()));
+                self.capture_handle = Some(source.run_with_pcap_buffer(self.packet_tx.clone(), self.capture_buffers.pcap_mib));
                 self.capturing = true;
                 return;
             }
@@ -60,7 +60,10 @@ impl App {
                     filter: None,
                     timeout_ms: self.capture_timeout_ms,
                 };
-                self.capture_handle = Some(source.run(self.packet_tx.clone()));
+                let directory = self.capture_buffers.spill_mib
+                    .and_then(|_| self.packet_archive.as_ref())
+                    .map(|archive| archive.directory().to_owned());
+                self.capture_handle = Some(source.run_with_buffers(self.packet_tx.clone(), self.capture_buffers, directory));
                 self.capturing = true;
             }
             #[cfg(not(feature = "real-capture"))]

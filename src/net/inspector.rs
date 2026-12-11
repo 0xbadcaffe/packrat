@@ -61,9 +61,23 @@ pub(crate) fn shannon_entropy_chunks<'a>(chunks: impl IntoIterator<Item = &'a [u
     }
     if len == 0 { return 0.0; }
     let n = len as f64;
-    -counts.iter().filter(|&&c| c > 0)
-        .map(|&c| { let p = c as f64 / n; p * p.log2() })
-        .sum::<f64>()
+    let term = |count: u32| {
+        let p = f64::from(count) / n;
+        p * p.log2()
+    };
+    if len < 512 {
+        return -counts.into_iter().filter(|&count| count != 0).map(term).sum::<f64>();
+    }
+    // Most byte values in a network-sized frame have small, repeated counts.
+    // Reusing their exact term keeps the floating-point sum and thresholds unchanged.
+    let mut terms = [None; 32];
+    -counts.into_iter().filter(|&count| count != 0).map(|count| {
+        if let Some(cached) = terms.get_mut(count as usize) {
+            *cached.get_or_insert_with(|| term(count))
+        } else {
+            term(count)
+        }
+    }).sum::<f64>()
 }
 
 

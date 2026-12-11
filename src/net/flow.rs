@@ -166,28 +166,31 @@ impl FlowTracker {
 
     pub fn update(&mut self, pkt: &Packet) {
         use crate::net::inspector::shannon_entropy;
-        let key = FlowKey::from_packet(pkt);
-
-        let at_capacity = self.flows.len() == self.flows.cap().get();
-        let flow = self.flows.get_or_insert_mut_ref(&key, || {
-            if at_capacity {
-                self.evicted = self.evicted.saturating_add(1);
-            }
-            Flow {
-                key: key.clone(),
-                packets: 0, bytes: 0, bytes_in: 0, bytes_out: 0,
-                first_seen: pkt.timestamp, last_seen: pkt.timestamp,
-                frame_range: pkt.no..=pkt.no,
-                flags: FlowFlags::default(),
-                beacon_score: 0.0, throughput: 0.0,
-                initiator: pkt.src.clone(),
-                ja3: None, ja3s: None, hassh: None,
-                last_ts: pkt.timestamp,
-                intervals: VecDeque::new(),
-                pkt_sizes: VecDeque::new(),
-                strobe_window: VecDeque::new(),
-            }
-        });
+        let flow = if self.flows.iter().next().is_some_and(|(key, _)| key.matches_packet(pkt)) {
+            self.flows.iter_mut().next().expect("most recent flow exists").1
+        } else {
+            let key = FlowKey::from_packet(pkt);
+            let at_capacity = self.flows.len() == self.flows.cap().get();
+            self.flows.get_or_insert_mut_ref(&key, || {
+                if at_capacity {
+                    self.evicted = self.evicted.saturating_add(1);
+                }
+                Flow {
+                    key: key.clone(),
+                    packets: 0, bytes: 0, bytes_in: 0, bytes_out: 0,
+                    first_seen: pkt.timestamp, last_seen: pkt.timestamp,
+                    frame_range: pkt.no..=pkt.no,
+                    flags: FlowFlags::default(),
+                    beacon_score: 0.0, throughput: 0.0,
+                    initiator: pkt.src.clone(),
+                    ja3: None, ja3s: None, hassh: None,
+                    last_ts: pkt.timestamp,
+                    intervals: VecDeque::new(),
+                    pkt_sizes: VecDeque::new(),
+                    strobe_window: VecDeque::new(),
+                }
+            })
+        };
 
         // Directional bytes
         if pkt.src == flow.initiator {

@@ -150,6 +150,7 @@ impl App {
             pcap_buffer_drops: self.pcap_buffer_drops(),
             truncated_frames: self.capture_handle.as_ref().and_then(CaptureTask::truncated_frames),
             queue_full_packets: self.capture_handle.as_ref().and_then(CaptureTask::queue_full_packets),
+            spilled_packets: self.capture_handle.as_ref().and_then(CaptureTask::spilled_packets),
         };
         if !self.analysis_generation_ready() {
             self.telemetry.publish_capture_health(run_id, queue, counters);
@@ -197,6 +198,7 @@ impl App {
             pcap_buffer_drops: counters.pcap_buffer_drops,
             capture_truncated_frames: counters.truncated_frames,
             capture_queue_full_packets: counters.queue_full_packets,
+            capture_spilled_packets: counters.spilled_packets,
             alert_saving: self.save_alerts && core.alert_jsonl_writer.is_some(),
             alert_save_failed: self.save_alerts && core.alert_save_error.is_some(),
             alert_save_failures: core.alert_save_failures,

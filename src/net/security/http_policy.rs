@@ -19,7 +19,7 @@ pub(super) fn response_status(payload: &[u8]) -> Option<u16> {
 
 pub(super) fn basic_authorization_header(payload: &[u8]) -> Option<&'static str> {
     let header = &payload[..payload.len().min(MAX_HTTP_HEADER_BYTES)];
-    let end = header.windows(4).position(|window| window == b"\r\n\r\n")?;
+    let end = memchr::memmem::find(header, b"\r\n\r\n")?;
     let mut lines = header[..end + 2].split_inclusive(|&byte| byte == b'\n');
     let mut request = lines.next()?.strip_suffix(b"\r\n")?.split(|&byte| byte == b' ');
     let method = request.next()?;
@@ -165,8 +165,8 @@ pub(super) fn http_smuggling_reason(header: &[u8]) -> Option<String> {
             return Some("chunked transfer coding is not final".into());
         }
     }
-    if header.windows(2).any(|window| window == b"\n\n")
-        && !header.windows(4).any(|window| window == b"\r\n\r\n")
+    if memchr::memmem::find(header, b"\n\n").is_some()
+        && memchr::memmem::find(header, b"\r\n\r\n").is_none()
     {
         return Some("bare-LF request framing".into());
     }

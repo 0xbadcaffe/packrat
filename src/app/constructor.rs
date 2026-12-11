@@ -193,6 +193,7 @@ impl App {
             preferred_workspace: Workspace::from_index(preferences.startup_workspace),
             ui_refresh_ms: preferences.ui_refresh_ms,
             capture_timeout_ms: preferences.capture_timeout_ms,
+            capture_buffers: Default::default(),
             save_alerts,
             alert_session_id,
             alert_save_error_reported,

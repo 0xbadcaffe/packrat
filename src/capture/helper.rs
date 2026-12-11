@@ -22,6 +22,12 @@ pub struct HelperCapture {
 
 impl CaptureSource for HelperCapture {
     fn run(self, tx: Sender<Packet>) -> CaptureTask {
+        self.run_with_pcap_buffer(tx, None)
+    }
+}
+
+impl HelperCapture {
+    pub(crate) fn run_with_pcap_buffer(self, tx: Sender<Packet>, pcap_mib: Option<u32>) -> CaptureTask {
         CaptureTask::spawn(async move {
             let mut command = tokio::process::Command::new(&self.program);
             command.arg("--interface").arg(&self.iface)
@@ -29,6 +35,7 @@ impl CaptureSource for HelperCapture {
                 .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped())
                 .stderr(std::process::Stdio::null()).kill_on_drop(true);
             if let Some(filter) = self.filter { command.arg("--filter").arg(filter); }
+            if let Some(mib) = pcap_mib { command.arg("--pcap-buffer-mib").arg(mib.to_string()); }
             let mut child = command.spawn().map_err(|error| format!("Start capture helper: {error}"))?;
             let mut output = child.stdout.take().ok_or("Capture helper stdout unavailable")?;
             let mut packet_no = 0_u64;

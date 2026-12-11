@@ -29,8 +29,9 @@ pub struct OperatorGraphEngine {
     out_edges: HashMap<GraphNodeId, Vec<GraphEdgeId>>,
     /// Incoming edges per node.
     in_edges: HashMap<GraphNodeId, Vec<GraphEdgeId>>,
-    /// (src, dst, kind_str) → edge ID (prevents duplicate edges).
-    edge_index: HashMap<(GraphNodeId, GraphNodeId, String), GraphEdgeId>,
+    /// (src, dst, kind) → edge ID (prevents duplicate edges).
+    edge_index: HashMap<(GraphNodeId, GraphNodeId, GraphEdgeKind), GraphEdgeId>,
+    packet_key: String,
     /// Cached attack paths (rebuilt lazily).
     pub paths: Vec<AttackPath>,
     /// Cached clusters (rebuilt lazily).
@@ -51,6 +52,7 @@ impl Default for OperatorGraphEngine {
             out_edges: HashMap::new(),
             in_edges: HashMap::new(),
             edge_index: HashMap::new(),
+            packet_key: String::new(),
             paths: Vec::new(),
             clusters: Vec::new(),
             pivots: Vec::new(),
@@ -95,8 +97,7 @@ impl OperatorGraphEngine {
         confidence: f32,
         bytes: u64,
     ) -> GraphEdgeId {
-        let kind_str = kind.to_string();
-        let ekey = (src, dst, kind_str);
+        let ekey = (src, dst, kind.clone());
         if let Some(&eid) = self.edge_index.get(&ekey) {
             let edge = self.edges.get_mut(&eid).unwrap();
             edge.touch(ts, bytes);

@@ -25,6 +25,40 @@ cargo run -- --simulation
 
 `--simulation` is explicit. Without it, Packrat selects a real interface.
 
+## Capture buffers and flight recorder
+
+The native live capture defaults to a 32 MiB libpcap buffer and a 32,768-packet
+queue. Set them at startup with `--pcap-buffer-mib` and `--capture-queue-packets`.
+Both apply to each interface selected during the run. A larger queue can absorb
+longer bursts and can also increase the time between capture and analysis.
+
+| Startup options | Automatic packet retention |
+|---|---|
+| `--record none` | No automatic packet archive. Existing alert JSONL preferences apply. |
+| `--record all --record-path PATH` | Archive each packet accepted by the pipeline, irrespective of findings. |
+| `--record suspicious --record-path PATH` | Archive available packet evidence referenced by findings at any severity. |
+
+Recording defaults to `none`. The durable recorder stores raw packet bytes and
+a SQLite index compatible with `packrat-archive`. It pauses at its configured
+`--archive-max-mib` or `--archive-max-frames` limit and preserves the recorded
+packets. A different retention policy requires a separate directory. The legacy
+`--archive` and `--archive-alert-evidence` options retain their existing behavior.
+
+For native capture in `all` mode, `--capture-spill-mib` reserves a private,
+temporary FIFO in the recorder directory. When the RAM queue fills, captured
+frames enter this memory-mapped ring and return to analysis in capture order.
+The spill is ephemeral, so frames queued there have not yet been committed to
+the recorder. In-flight packets can be lost when capture stops. The full ring
+applies backpressure, and capture can still lose packets at the kernel buffer
+under sustained load. Use `capture_spilled_packets` in `/health` to count frames
+that entered the spill and `pcap_buffer_drops` to measure actual kernel drops.
+
+```bash
+packrat --capture-queue-packets 65536 --pcap-buffer-mib 64 \
+  --record all --record-path "$HOME/.local/share/packrat/flight-recorder" \
+  --capture-spill-mib 256 --archive-max-mib 4096 --archive-max-frames 4000000
+```
+
 Useful startup combinations:
 
 ```bash

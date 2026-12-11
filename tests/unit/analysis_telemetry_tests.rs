@@ -212,7 +212,7 @@ fn partial_capture_health_does_not_mix_capture_runs_or_extend_freshness() {
     let old_time = Instant::now().checked_sub(Duration::from_secs(6));
     hub.inner.write().unwrap().updated_at = old_time;
     let queue = CaptureQueueTelemetry { depth: 60, ..Default::default() };
-    let counters = CaptureCounters { pcap_buffer_drops: Some(4), truncated_frames: Some(3), queue_full_packets: Some(95) };
+    let counters = CaptureCounters { pcap_buffer_drops: Some(4), truncated_frames: Some(3), queue_full_packets: Some(95), spilled_packets: None };
     hub.publish_capture_health(Some(2), queue, counters);
     assert_eq!(hub.snapshot().capture_queue_full_packets, Some(0));
     assert_eq!(hub.snapshot().capture_queue.depth, 0);

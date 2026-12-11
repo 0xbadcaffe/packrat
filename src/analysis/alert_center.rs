@@ -189,6 +189,7 @@ pub struct AlertCenter {
     pub automation_mode: AutomationMode,
     pub(crate) capture_id: Option<String>,
     pub(crate) archive_evidence_rules: Option<Vec<String>>,
+    pub(crate) archive_all_alerts: bool,
     next_id: u64,
     fingerprints: HashSet<AlertFingerprint>,
     pending_pins: Vec<u64>,
@@ -213,6 +214,7 @@ impl Default for AlertCenter {
             automation_mode: AutomationMode::Off,
             capture_id: None,
             archive_evidence_rules: None,
+            archive_all_alerts: false,
             next_id: 0,
             fingerprints: HashSet::new(),
             pending_pins: Vec::new(),
@@ -358,7 +360,7 @@ impl AlertCenter {
                     item.severity = severity;
                 }
                 if (evidence_changed || became_high)
-                    && item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref())
+                    && (self.archive_all_alerts || item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref()))
                     && !self.pending_pins.contains(&item.id)
                 {
                     self.pending_pins.push(item.id);
@@ -398,7 +400,7 @@ impl AlertCenter {
         };
         retain_packet_refs(&mut item, packet_no, related_packets);
         self.pending_exports.push(item.clone());
-        if item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref()) {
+        if self.archive_all_alerts || item.queue_evidence(self.automation_mode != AutomationMode::Off, self.archive_evidence_rules.as_deref()) {
             self.pending_pins.push(self.next_id);
         }
         self.items.push(item);

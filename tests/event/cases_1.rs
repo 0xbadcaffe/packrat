@@ -94,11 +94,37 @@ fn parse_startup_args_defaults_to_capture() {
             endpoint_evidence_path: None,
             archive_path: None,
             archive_alert_evidence_only: false,
+            archive_all_alerts: false,
             archive_evidence_rules: Vec::new(),
             archive_limits: Default::default(),
             vlan_policy: Default::default(),
+            capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+            capture_buffers: Default::default(),
         })
     );
+}
+
+#[test]
+fn parse_recorder_modes_and_capture_buffers() {
+    let CliAction::Run(options) = app::parse_startup_args([
+        "--record", "suspicious", "--record-path", "evidence",
+        "--capture-queue-packets", "65536", "--pcap-buffer-mib", "64",
+    ]).unwrap() else { panic!("Expected run options") };
+    assert_eq!(options.archive_path, Some("evidence".into()));
+    assert!(options.archive_alert_evidence_only && options.archive_all_alerts);
+    assert_eq!(options.capture_queue_packets, 65_536);
+    assert_eq!(options.capture_buffers.pcap_mib, Some(64));
+    assert!(app::parse_startup_args(["--record", "none"]).is_ok());
+    assert!(app::parse_startup_args(["--record", "all"]).is_err());
+    assert!(app::parse_startup_args(["--record", "none", "--capture-spill-mib", "16"]).is_err());
+    assert!(app::parse_startup_args(["--pcap-buffer-mib", "513"]).is_err());
+    if cfg!(feature = "real-capture") {
+        let CliAction::Run(options) = app::parse_startup_args([
+            "--record", "all", "--record-path", "frames", "--capture-spill-mib", "64",
+        ]).unwrap() else { panic!("Expected run options") };
+        assert!(!options.archive_alert_evidence_only && !options.archive_all_alerts);
+        assert_eq!(options.capture_buffers.spill_mib, Some(64));
+    }
 }
 
 #[test]
@@ -123,9 +149,12 @@ fn parse_startup_args_enables_simulation() {
             endpoint_evidence_path: None,
             archive_path: None,
             archive_alert_evidence_only: false,
+            archive_all_alerts: false,
             archive_evidence_rules: Vec::new(),
             archive_limits: Default::default(),
             vlan_policy: Default::default(),
+            capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+            capture_buffers: Default::default(),
         })
     );
     assert_eq!(
@@ -148,9 +177,12 @@ fn parse_startup_args_enables_simulation() {
             endpoint_evidence_path: None,
             archive_path: None,
             archive_alert_evidence_only: false,
+            archive_all_alerts: false,
             archive_evidence_rules: Vec::new(),
             archive_limits: Default::default(),
             vlan_policy: Default::default(),
+            capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+            capture_buffers: Default::default(),
         })
     );
 }
@@ -195,9 +227,12 @@ fn parse_startup_args_accepts_local_telemetry_listener() {
             endpoint_evidence_path: None,
             archive_path: None,
             archive_alert_evidence_only: false,
+            archive_all_alerts: false,
             archive_evidence_rules: Vec::new(),
             archive_limits: Default::default(),
             vlan_policy: Default::default(),
+            capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+            capture_buffers: Default::default(),
         })
     );
 }
@@ -225,9 +260,12 @@ fn parse_startup_args_accepts_key_log_path() {
             endpoint_evidence_path: None,
             archive_path: None,
             archive_alert_evidence_only: false,
+            archive_all_alerts: false,
             archive_evidence_rules: Vec::new(),
             archive_limits: Default::default(),
             vlan_policy: Default::default(),
+            capture_queue_packets: packrat_tui::capture::DEFAULT_CAPTURE_QUEUE_PACKETS,
+            capture_buffers: Default::default(),
         })
     );
 }
