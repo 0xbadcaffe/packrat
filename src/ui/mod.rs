@@ -407,6 +407,8 @@ fn draw_statusbar(f: &mut Frame, app: &App, area: Rect) {
 
     let hints = if let Some(ref msg) = app.status_msg {
         Span::styled(format!("│ {} ", msg), Style::default().fg(C_YELLOW()).add_modifier(Modifier::BOLD))
+    } else if app.active_tab == Tab::Craft {
+        Span::styled("F2:views  ?:search  h:help  q:quit", Style::default().fg(C_FG3()))
     } else {
         Span::styled(
             "1-3:workspaces  Tab/F2:views  m:mark  Enter:investigate  [/]:screen  ,:settings  ?:search  h:help  q:quit",

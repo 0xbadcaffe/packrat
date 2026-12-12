@@ -3,11 +3,48 @@ use super::*;
 // ─── Craft tab ────────────────────────────────────────────────────────────────
 
 pub(super) fn handle_craft(app: &mut App, key: KeyEvent) {
+    use crate::craft::{F_PAYLOAD, PREVIEW_BYTES_PER_ROW, PROTOCOLS};
+
+    if let Some(selected) = app.craft.picker {
+        let count = PROTOCOLS.len() + app.dissectors.len();
+        match key.code {
+            KeyCode::Up | KeyCode::Char('k') => {
+                app.craft.picker = Some((selected + count - 1) % count)
+            }
+            KeyCode::Down | KeyCode::Char('j') => app.craft.picker = Some((selected + 1) % count),
+            KeyCode::Home => app.craft.picker = Some(0),
+            KeyCode::End => app.craft.picker = Some(count - 1),
+            KeyCode::Enter => app.craft.select_protocol(&app.dissectors),
+            KeyCode::Esc => app.craft.picker = None,
+            KeyCode::Char('r') => {
+                app.dissectors = crate::dissector::load();
+                app.craft.open_picker(&app.dissectors);
+            }
+            _ => {}
+        }
+        return;
+    }
     if app.craft.editing {
         match key.code {
-            KeyCode::Esc | KeyCode::Enter => app.craft.stop_edit(),
-            KeyCode::Backspace => app.craft.pop_char(),
-            KeyCode::Char(c) => app.craft.push_char(c),
+            KeyCode::Esc => app.craft.stop_edit(false),
+            KeyCode::Enter
+                if key.modifiers.contains(KeyModifiers::SHIFT)
+                    && app.craft.focused == F_PAYLOAD =>
+            {
+                app.craft.insert_text("\n");
+            }
+            KeyCode::Enter => app.craft.stop_edit(true),
+            KeyCode::Backspace => app.craft.delete(true),
+            KeyCode::Delete => app.craft.delete(false),
+            KeyCode::Left => app.craft.move_cursor(false),
+            KeyCode::Right => app.craft.move_cursor(true),
+            KeyCode::Home => app.craft.cursor = 0,
+            KeyCode::End => app.craft.cursor = app.craft.fields[app.craft.focused].value.len(),
+            KeyCode::Char('u') if key.modifiers == KeyModifiers::CONTROL => {
+                app.craft.fields[app.craft.focused].value.clear();
+                app.craft.cursor = 0;
+            }
+            KeyCode::Char(character) => app.craft.insert_text(character.encode_utf8(&mut [0; 4])),
             _ => {}
         }
         return;
@@ -18,17 +55,17 @@ pub(super) fn handle_craft(app: &mut App, key: KeyEvent) {
     }
 
     match key.code {
-        KeyCode::Tab => {
-            app.next_tab();
-            return;
+        KeyCode::Down | KeyCode::Tab | KeyCode::Char('j') => app.craft.focus_next(),
+        KeyCode::Up | KeyCode::BackTab | KeyCode::Char('k') => app.craft.focus_prev(),
+        KeyCode::Enter => app.craft.activate_field(&app.dissectors),
+        KeyCode::Char('e') => app.craft.start_edit(),
+        KeyCode::PageDown => {
+            if let Ok(packet) = app.craft.build_packet(0) {
+                let last_row = packet.bytes.len().saturating_sub(1) / PREVIEW_BYTES_PER_ROW;
+                app.craft.preview_row = (app.craft.preview_row + 1).min(last_row);
+            }
         }
-        KeyCode::BackTab => {
-            app.prev_tab();
-            return;
-        }
-        KeyCode::Down | KeyCode::Char('j') => app.craft.focus_next(),
-        KeyCode::Up | KeyCode::Char('k') => app.craft.focus_prev(),
-        KeyCode::Enter | KeyCode::Char('e') => app.craft.start_edit(),
+        KeyCode::PageUp => app.craft.preview_row = app.craft.preview_row.saturating_sub(1),
         KeyCode::Char(' ') | KeyCode::Char('x') => app.craft_inject(),
         // Flood mode — F toggles, < / > adjust rate
         KeyCode::Char('f') => {

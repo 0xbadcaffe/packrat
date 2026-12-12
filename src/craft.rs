@@ -1,43 +1,83 @@
-/// Packet crafting state — lets users build and inject custom packets.
+//! State for the offline Ethernet packet crafter.
+use std::net::Ipv4Addr;
+
+use crate::dissector::DissectorDef;
 use crate::net::packet::Packet;
+
+mod layout;
+mod wire;
 
 #[derive(Debug, Clone)]
 pub struct CraftField {
-    pub label: &'static str,
+    pub label: String,
     pub value: String,
-    pub hint:  &'static str,
+    pub hint: String,
 }
 
 impl CraftField {
-    fn new(label: &'static str, default: &str, hint: &'static str) -> Self {
-        Self { label, value: default.to_string(), hint }
+    fn new(label: &str, value: &str, hint: &str) -> Self {
+        Self {
+            label: label.into(),
+            value: value.into(),
+            hint: hint.into(),
+        }
     }
 }
 
-// Field indices — keep in sync with Default impl and build_packet()
-pub const F_PROTO:   usize = 0;
-pub const F_SRC:     usize = 1;
-pub const F_DST:     usize = 2;
-pub const F_SPORT:   usize = 3;
-pub const F_DPORT:   usize = 4;
-pub const F_TTL:     usize = 5;
-pub const F_IP_FL:   usize = 6;  // IPv4 flags (DF / MF)
-pub const F_L4_FL:   usize = 7;  // L4 flags: TCP flags, ICMP type:code, UDP checksum override
-pub const F_INFO:    usize = 8;
+pub const F_PROTO: usize = 0;
+pub const F_SRC: usize = 1;
+pub const F_DST: usize = 2;
+pub const F_SPORT: usize = 3;
+pub const F_DPORT: usize = 4;
+pub const F_TTL: usize = 5;
+pub const F_IP_FL: usize = 6;
+pub const F_L4_FL: usize = 7;
+pub const F_INFO: usize = 8;
 pub const F_PAYLOAD: usize = 9;
+pub const F_PAYLOAD_MODE: usize = 10;
+pub const F_CUSTOM_NAME: usize = 11;
+const FIRST_LAYOUT_FIELD: usize = 12;
+const MAX_INPUT_BYTES: usize = 3 * u16::MAX as usize;
+pub const PREVIEW_BYTES_PER_ROW: usize = 8;
+
+pub const PROTOCOLS: &[(&str, &str)] = &[
+    ("TCP", "IPv4 stream segment"),
+    ("UDP", "IPv4 datagram"),
+    ("ICMP", "IPv4 control message"),
+    ("ARP", "IPv4 address request"),
+    ("Custom UDP", "Named UDP payload"),
+    ("Custom TCP", "Named TCP payload"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Transport {
+    Tcp,
+    Udp,
+    Icmp,
+    Arp,
+}
+
+impl Transport {
+    pub fn has_ports(self) -> bool {
+        matches!(self, Self::Tcp | Self::Udp)
+    }
+}
 
 pub struct CraftState {
-    pub fields:  Vec<CraftField>,
+    pub fields: Vec<CraftField>,
     pub focused: usize,
     pub editing: bool,
-    pub result:  Option<Result<String, String>>,
-    /// Flood mode — when true, inject one packet per tick at `flood_rate` pps.
+    original: String,
+    pub cursor: usize,
+    pub picker: Option<usize>,
+    selected_layout: Option<DissectorDef>,
+    text_payload: bool,
+    pub preview_row: usize,
+    pub result: Option<Result<String, String>>,
+    /// Repeat injection into local analysis.
     pub flooding: bool,
-    /// Target packets-per-second for flood mode (1–10000).
     pub flood_rate: u32,
-    /// Fractional tick accumulator for sub-tick rates.
     pub flood_accum: f64,
-    /// Running count of packets sent in current flood session.
     pub flood_sent: u64,
 }
 
@@ -45,20 +85,36 @@ impl Default for CraftState {
     fn default() -> Self {
         Self {
             fields: vec![
-                CraftField::new("Protocol",    "ICMP",        "TCP UDP ICMP DNS HTTP TLS ARP..."),
-                CraftField::new("Src IP",      "192.168.1.1", "x.x.x.x"),
-                CraftField::new("Dst IP",      "8.8.8.8",     "x.x.x.x"),
-                CraftField::new("Src Port",    "",            "leave blank for non-TCP/UDP"),
-                CraftField::new("Dst Port",    "",            "leave blank for non-TCP/UDP"),
-                CraftField::new("TTL",         "64",          "1–255"),
-                CraftField::new("IP Flags",    "",            "DF  MF  DF+MF  or 0x40=DF 0x20=MF  (leave blank = none)"),
-                CraftField::new("L4 Flags",    "",            "TCP: SYN ACK FIN RST PSH URG ECE CWR  / ICMP: type:code (8:0=ping)  / or 0x.. hex"),
-                CraftField::new("Info",        "",            "human-readable summary (auto-generated if blank)"),
-                CraftField::new("Payload (hex)","",           "e.g. deadbeef  (leave blank for zeros)"),
+                CraftField::new("Protocol", "ICMP", "Enter opens the protocol list"),
+                CraftField::new("Source IP", "192.168.1.1", "IPv4 address"),
+                CraftField::new("Destination IP", "8.8.8.8", "IPv4 address"),
+                CraftField::new("Source port", "", "0–65535 · default 49152"),
+                CraftField::new("Dest. port", "", "0–65535 · default 9000"),
+                CraftField::new("TTL", "64", "1–255"),
+                CraftField::new("IPv4 flags", "", "DF, MF, DF+MF or a byte such as 0x40"),
+                CraftField::new("Header option", "", ""),
+                CraftField::new("Note", "", "Optional label for local analysis"),
+                CraftField::new(
+                    "Payload",
+                    "",
+                    "Hex bytes, such as ba dc af fe or 0xbadcaffe",
+                ),
+                CraftField::new(
+                    "Payload format",
+                    "Hex",
+                    "Enter changes how the payload input is interpreted",
+                ),
+                CraftField::new("Custom name", "", "Name shown in the packet list"),
             ],
-            focused: 0,
+            focused: F_PROTO,
             editing: false,
-            result:  None,
+            original: String::new(),
+            cursor: 0,
+            picker: None,
+            selected_layout: None,
+            text_payload: false,
+            preview_row: 0,
+            result: None,
             flooding: false,
             flood_rate: 10,
             flood_accum: 0.0,
@@ -68,309 +124,339 @@ impl Default for CraftState {
 }
 
 impl CraftState {
-    pub fn focus_next(&mut self) {
-        self.editing = false;
-        self.focused = (self.focused + 1) % self.fields.len();
+    pub fn transport(&self) -> Option<Transport> {
+        Self::transport_for(&self.fields[F_PROTO].value)
     }
 
-    pub fn focus_prev(&mut self) {
-        self.editing = false;
-        if self.focused == 0 {
-            self.focused = self.fields.len() - 1;
-        } else {
-            self.focused -= 1;
+    fn transport_for(protocol: &str) -> Option<Transport> {
+        match protocol.trim().to_ascii_uppercase().as_str() {
+            "TCP" | "HTTP" | "HTTPS" | "TLS" | "FTP" | "SSH" | "SMTP" | "CUSTOM TCP" => {
+                Some(Transport::Tcp)
+            }
+            "UDP" | "DNS" | "NTP" | "DHCP" | "QUIC" | "CUSTOM UDP" => Some(Transport::Udp),
+            "ICMP" => Some(Transport::Icmp),
+            "ARP" => Some(Transport::Arp),
+            _ => None,
         }
     }
 
-    pub fn start_edit(&mut self) { self.editing = true; }
-    pub fn stop_edit(&mut self)  { self.editing = false; }
-
-    pub fn push_char(&mut self, c: char) {
-        if self.editing { self.fields[self.focused].value.push(c); }
+    fn has_custom_name(&self) -> bool {
+        let proto = self.fields[F_PROTO].value.trim();
+        proto.eq_ignore_ascii_case("Custom TCP") || proto.eq_ignore_ascii_case("Custom UDP")
     }
 
-    pub fn pop_char(&mut self) {
-        if self.editing { self.fields[self.focused].value.pop(); }
+    pub fn protocol_label(&self) -> &str {
+        self.selected_layout
+            .as_ref()
+            .map_or(&self.fields[F_PROTO].value, |layout| &layout.name)
+    }
+
+    pub fn visible_fields(&self) -> Vec<usize> {
+        let mut fields = vec![F_PROTO];
+        if self.has_custom_name() {
+            fields.push(F_CUSTOM_NAME);
+        }
+        fields.extend([F_SRC, F_DST]);
+        if self.transport().is_some_and(Transport::has_ports) {
+            fields.extend([F_SPORT, F_DPORT]);
+        }
+        if self.transport() != Some(Transport::Arp) {
+            if self.selected_layout.is_some() {
+                fields.extend(FIRST_LAYOUT_FIELD..self.fields.len());
+            } else {
+                fields.extend([F_PAYLOAD_MODE, F_PAYLOAD]);
+            }
+            fields.extend([F_TTL, F_IP_FL, F_L4_FL]);
+        }
+        fields.push(F_INFO);
+        fields
+    }
+
+    pub fn field_label(&self, index: usize) -> &str {
+        if index == F_L4_FL {
+            return match self.transport() {
+                Some(Transport::Tcp) => "TCP flags",
+                Some(Transport::Udp) => "UDP checksum",
+                Some(Transport::Icmp) => "ICMP type:code",
+                _ => self.fields[index].label.as_str(),
+            };
+        }
+        &self.fields[index].label
+    }
+
+    pub fn field_hint(&self, index: usize) -> &str {
+        match index {
+            F_PAYLOAD if self.text_payload => "UTF-8 text · terminal paste supported",
+            F_L4_FL => match self.transport() {
+                Some(Transport::Tcp) => {
+                    "SYN, ACK, PSH+ACK, FIN, RST, URG, ECE or CWR · default SYN"
+                }
+                Some(Transport::Udp) => "Blank computes it automatically · optional 16-bit value",
+                Some(Transport::Icmp) => "8:0 echo request · 0:0 echo reply",
+                _ => "",
+            },
+            _ => &self.fields[index].hint,
+        }
+    }
+
+    pub fn focus_next(&mut self) {
+        self.move_focus(1);
+    }
+
+    pub fn focus_prev(&mut self) {
+        self.move_focus(-1);
+    }
+
+    fn move_focus(&mut self, step: isize) {
+        let fields = self.visible_fields();
+        let index = fields
+            .iter()
+            .position(|&index| index == self.focused)
+            .unwrap_or(0);
+        self.focused = fields[(index as isize + step).rem_euclid(fields.len() as isize) as usize];
+    }
+
+    pub fn open_picker(&mut self, layouts: &[DissectorDef]) {
+        let current = match &self.selected_layout {
+            Some(selected) => layouts
+                .iter()
+                .position(|layout| layout == selected)
+                .map(|index| PROTOCOLS.len() + index),
+            None => PROTOCOLS
+                .iter()
+                .position(|(name, _)| *name == self.protocol_label()),
+        };
+        self.picker = Some(current.unwrap_or(0));
+    }
+
+    pub fn select_protocol(&mut self, layouts: &[DissectorDef]) {
+        let Some(index) = self.picker.take() else {
+            return;
+        };
+        let previous = self.transport();
+        if let Some((name, _)) = PROTOCOLS.get(index) {
+            self.fields[F_PROTO].value = (*name).into();
+            self.clear_layout();
+        } else if let Some(layout) = layouts.get(index - PROTOCOLS.len()) {
+            if self.selected_layout.as_ref() == Some(layout) {
+                return;
+            }
+            match layout::form(layout) {
+                Ok(fields) => {
+                    self.fields[F_PROTO].value = layout.transport.to_ascii_uppercase();
+                    self.fields[F_DPORT].value = layout.port.to_string();
+                    self.fields.truncate(FIRST_LAYOUT_FIELD);
+                    self.fields.extend(fields);
+                    self.selected_layout = Some(layout.clone());
+                }
+                Err(error) => {
+                    self.result = Some(Err(error));
+                    return;
+                }
+            }
+        }
+        if previous != self.transport() {
+            self.fields[F_L4_FL].value.clear();
+        }
+        self.preview_row = 0;
+        self.result = None;
+    }
+
+    fn clear_layout(&mut self) {
+        self.selected_layout = None;
+        self.fields.truncate(FIRST_LAYOUT_FIELD);
+    }
+
+    pub fn activate_field(&mut self, layouts: &[DissectorDef]) {
+        match self.focused {
+            F_PROTO => self.open_picker(layouts),
+            F_PAYLOAD_MODE => self.toggle_payload_mode(),
+            _ => self.start_edit(),
+        }
+    }
+
+    fn toggle_payload_mode(&mut self) {
+        self.text_payload = !self.text_payload;
+        self.fields[F_PAYLOAD_MODE].value = if self.text_payload { "Text" } else { "Hex" }.into();
+        self.preview_row = 0;
+        self.result = None;
+    }
+
+    pub fn start_edit(&mut self) {
+        if self.focused == F_PAYLOAD_MODE {
+            self.toggle_payload_mode();
+            return;
+        }
+        let value = &self.fields[self.focused].value;
+        self.original.clone_from(value);
+        self.cursor = value.len();
+        self.editing = true;
+    }
+
+    pub fn stop_edit(&mut self, save: bool) {
+        self.editing = false;
+        let value = &mut self.fields[self.focused].value;
+        if !save {
+            std::mem::swap(value, &mut self.original);
+        } else if *value != self.original {
+            if self.focused == F_PROTO {
+                if Self::transport_for(&self.original) != self.transport() {
+                    self.fields[F_L4_FL].value.clear();
+                }
+                self.clear_layout();
+            }
+            self.preview_row = 0;
+            self.result = None;
+        }
+        self.original.clear();
+    }
+
+    pub fn insert_text(&mut self, text: &str) {
+        if self.focused != F_PAYLOAD && text.chars().any(char::is_control) {
+            return;
+        }
+        let value = &mut self.fields[self.focused].value;
+        if text.len() <= MAX_INPUT_BYTES.saturating_sub(value.len()) {
+            value.insert_str(self.cursor, text);
+            self.cursor += text.len();
+        }
+    }
+
+    pub fn move_cursor(&mut self, right: bool) {
+        let value = &self.fields[self.focused].value;
+        if right {
+            if let Some(character) = value[self.cursor..].chars().next() {
+                self.cursor += character.len_utf8();
+            }
+        } else if let Some(character) = value[..self.cursor].chars().next_back() {
+            self.cursor -= character.len_utf8();
+        }
+    }
+
+    pub fn delete(&mut self, backwards: bool) {
+        let start = self.cursor;
+        self.move_cursor(!backwards);
+        let end = self.cursor;
+        self.fields[self.focused]
+            .value
+            .replace_range(start.min(end)..start.max(end), "");
+        self.cursor = start.min(end);
     }
 
     pub fn flood_rate_up(&mut self) {
-        self.flood_rate = match self.flood_rate {
-            r if r < 10   => r + 1,
-            r if r < 100  => r + 10,
-            r if r < 1000 => r + 100,
-            r             => (r + 1000).min(10_000),
+        let step = match self.flood_rate {
+            0..10 => 1,
+            10..100 => 10,
+            100..1000 => 100,
+            _ => 1000,
         };
+        self.flood_rate = (self.flood_rate + step).min(10_000);
     }
 
     pub fn flood_rate_down(&mut self) {
-        self.flood_rate = match self.flood_rate {
-            r if r <= 1    => 1,
-            r if r <= 10   => r - 1,
-            r if r <= 100  => r - 10,
-            r if r <= 1000 => r - 100,
-            r              => r - 1000,
+        let step = match self.flood_rate {
+            0..=10 => 1,
+            11..=100 => 10,
+            101..=1000 => 100,
+            _ => 1000,
         };
+        self.flood_rate = self.flood_rate.saturating_sub(step).max(1);
     }
 
-    /// Called each app tick (100 ms). Returns how many packets to inject this tick.
     pub fn flood_tick(&mut self) -> u32 {
         self.flood_tick_budget(u32::MAX)
     }
 
     pub fn flood_tick_budget(&mut self, budget: u32) -> u32 {
-        if !self.flooding { return 0; }
-        // flood_rate pps, tick = 100 ms → expected packets per tick = flood_rate / 10
-        let per_tick = self.flood_rate as f64 / 10.0;
-        self.flood_accum += per_tick;
-        let n = (self.flood_accum.floor() as u32).min(budget);
-        self.flood_accum -= n as f64;
-        n
+        if !self.flooding || self.editing || self.picker.is_some() {
+            return 0;
+        }
+        self.flood_accum += f64::from(self.flood_rate) / 10.0;
+        let count = (self.flood_accum.floor() as u32).min(budget);
+        self.flood_accum -= f64::from(count);
+        count
     }
 
-    /// Build a Packet from the current field values.
     pub fn build_packet(&self, counter: u64) -> Result<Packet, String> {
-        let proto   = self.fields[F_PROTO].value.trim().to_uppercase();
-        let src     = self.fields[F_SRC].value.trim().to_string();
-        let dst     = self.fields[F_DST].value.trim().to_string();
-        let sport   = parse_port(&self.fields[F_SPORT].value);
-        let dport   = parse_port(&self.fields[F_DPORT].value);
-        let ttl     = self.fields[F_TTL].value.trim().parse::<u8>().unwrap_or(64);
-        let ip_flags = parse_ip_flags(self.fields[F_IP_FL].value.trim());
-        let l4_flags = self.fields[F_L4_FL].value.trim();
-        let info    = if self.fields[F_INFO].value.trim().is_empty() {
-            format!("Crafted {} → {}", src, dst)
+        let value = |index: usize| self.fields[index].value.trim();
+        let transport = self.transport().ok_or("Choose a protocol from the list")?;
+        let src = value(F_SRC)
+            .parse::<Ipv4Addr>()
+            .map_err(|_| "Enter a valid source IPv4 address")?;
+        let dst = value(F_DST)
+            .parse::<Ipv4Addr>()
+            .map_err(|_| "Enter a valid destination IPv4 address")?;
+        let protocol = if self.has_custom_name() {
+            if value(F_CUSTOM_NAME).is_empty() {
+                return Err("Enter a name for the custom protocol".into());
+            }
+            value(F_CUSTOM_NAME).into()
+        } else if let Some(layout) = &self.selected_layout {
+            layout.name.clone()
         } else {
-            self.fields[F_INFO].value.trim().to_string()
+            value(F_PROTO).to_ascii_uppercase()
         };
-        let payload_hex = self.fields[F_PAYLOAD].value.trim().replace(' ', "");
-
-        if src.is_empty() || dst.is_empty() {
-            return Err("Src IP and Dst IP are required".into());
-        }
-
-        let payload: Vec<u8> = if payload_hex.is_empty() {
-            vec![0u8; 16]
+        let (bytes, ports) = if transport == Transport::Arp {
+            (wire::arp(src, dst), None)
         } else {
-            hex_decode(&payload_hex).map_err(|e| format!("Payload hex: {}", e))?
+            let ttl = value(F_TTL)
+                .parse::<u8>()
+                .ok()
+                .filter(|&ttl| ttl != 0)
+                .ok_or("TTL must be between 1 and 255")?;
+            let ports = transport
+                .has_ports()
+                .then(|| -> Result<_, String> {
+                    Ok((
+                        wire::port(value(F_SPORT), 49152, "Source port")?,
+                        wire::port(value(F_DPORT), 9000, "Destination port")?,
+                    ))
+                })
+                .transpose()?;
+            let payload = match &self.selected_layout {
+                Some(layout) => layout::encode(layout, &self.fields[FIRST_LAYOUT_FIELD..])?,
+                None if self.text_payload => self.fields[F_PAYLOAD].value.as_bytes().to_vec(),
+                None => wire::hex_decode(value(F_PAYLOAD))
+                    .map_err(|error| format!("Payload: {error}"))?,
+            };
+            let bytes = wire::Ipv4Frame {
+                src,
+                dst,
+                ttl,
+                ports,
+                transport,
+                ip_flags: value(F_IP_FL),
+                option: value(F_L4_FL),
+                payload: &payload,
+            }
+            .encode()?;
+            (bytes, ports)
         };
 
-        let mut bytes = vec![0u8; 54 + payload.len()];
-
-        // ── Ethernet (bytes 0–13) ────────────────────────────────────────────
-        bytes[12] = 0x08; bytes[13] = 0x00; // EtherType = IPv4
-
-        // ── IPv4 (bytes 14–33) ───────────────────────────────────────────────
-        bytes[14] = 0x45; // version=4, IHL=5
-        let total_len = (20u16 + payload.len() as u16).to_be_bytes();
-        bytes[16] = total_len[0]; bytes[17] = total_len[1];
-        // IPv4 flags field: bits 15-13 of the 16-bit flags+frag-offset at offset 6 in IP hdr
-        // byte[20] = upper byte of that field; DF=bit14=0x40, MF=bit13=0x20
-        bytes[20] = ip_flags;
-        bytes[22] = ttl;
-
-        let proto_byte: u8 = match proto.as_str() {
-            "TCP" | "HTTP" | "HTTPS" | "TLS" | "FTP" | "SSH" | "SMTP" => 6,
-            "UDP" | "DNS"  | "NTP"   | "DHCP" | "QUIC"                => 17,
-            "ICMP"                                                      => 1,
-            "ARP"                                                       => { bytes[12] = 0x08; bytes[13] = 0x06; 0 }
-            _                                                           => 6,
+        let info = if value(F_INFO).is_empty() {
+            format!("Crafted {protocol} {src} → {dst}")
+        } else {
+            value(F_INFO).into()
         };
-        bytes[23] = proto_byte;
-
-        if let Ok(octets) = parse_ip(&src) { bytes[26..30].copy_from_slice(&octets); }
-        if let Ok(octets) = parse_ip(&dst) { bytes[30..34].copy_from_slice(&octets); }
-
-        // ── Layer-4 header (bytes 34+) ────────────────────────────────────────
-        match proto_byte {
-            6 => {
-                // TCP — ports at 34-37, flags at 47 (TCP hdr offset 13)
-                if let Some(sp) = sport { let b = sp.to_be_bytes(); bytes[34]=b[0]; bytes[35]=b[1]; }
-                if let Some(dp) = dport { let b = dp.to_be_bytes(); bytes[36]=b[0]; bytes[37]=b[1]; }
-                // TCP data offset = 5 (20 bytes) at byte 46
-                bytes[46] = 0x50;
-                bytes[47] = parse_tcp_flags(l4_flags);
-            }
-            17 => {
-                // UDP — ports at 34-37, length at 38-39
-                if let Some(sp) = sport { let b = sp.to_be_bytes(); bytes[34]=b[0]; bytes[35]=b[1]; }
-                if let Some(dp) = dport { let b = dp.to_be_bytes(); bytes[36]=b[0]; bytes[37]=b[1]; }
-                let udp_len = (8u16 + payload.len() as u16).to_be_bytes();
-                bytes[38] = udp_len[0]; bytes[39] = udp_len[1];
-                // UDP has no flags field, but allow raw hex override of checksum bytes 40-41
-                if !l4_flags.is_empty() {
-                    if let Some(v) = parse_raw_u16(l4_flags) {
-                        let b = v.to_be_bytes();
-                        bytes[40] = b[0]; bytes[41] = b[1];
-                    }
-                }
-            }
-            1 => {
-                // ICMP — type at 34, code at 35, checksum at 36-37
-                let (itype, icode) = parse_icmp_type_code(l4_flags);
-                bytes[34] = itype;
-                bytes[35] = icode;
-                // ICMP identifier at 38-39, sequence at 40-41 (echo)
-                bytes[38] = 0x00; bytes[39] = 0x01;
-                bytes[40] = 0x00; bytes[41] = 0x01;
-            }
-            _ => {}
-        }
-
-        // Copy payload after transport header (offset 42 for TCP/UDP, 38 for ICMP body)
-        let payload_start = if proto_byte == 1 { 42 } else { 42 }.min(bytes.len());
-        let payload_end = (payload_start + payload.len()).min(bytes.len());
-        let copy_len = payload_end - payload_start;
-        bytes[payload_start..payload_end].copy_from_slice(&payload[..copy_len]);
-
-        let ts = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs_f64();
-
-        Ok(Packet { capture: None,
-            no:       counter,
-            timestamp: ts,
-            src,
-            dst,
-            protocol: proto.clone(),
-            length:   bytes.len() as u16,
+        Ok(Packet {
+            capture: None,
+            no: counter,
+            timestamp: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs_f64(),
+            src: src.to_string(),
+            dst: dst.to_string(),
+            protocol,
+            length: bytes.len() as u16,
             info,
             bytes,
-            src_port: sport,
-            dst_port: dport,
-            vlan_id:       None,
-            vlan_pcp:      None,
-            vlan_dei:      None,
+            src_port: ports.map(|(source, _)| source),
+            dst_port: ports.map(|(_, destination)| destination),
+            vlan_id: None,
+            vlan_pcp: None,
+            vlan_dei: None,
             outer_vlan_id: None,
         })
     }
-
-    /// Return the decoded IP flags and L4 flags bytes for the current field values,
-    /// for use in the UI summary panel.
-    pub fn decoded_flags(&self) -> (u8, u8) {
-        let ip = parse_ip_flags(self.fields[F_IP_FL].value.trim());
-        let proto = self.fields[F_PROTO].value.trim().to_uppercase();
-        let l4_raw = self.fields[F_L4_FL].value.trim();
-        let l4 = match proto.as_str() {
-            "TCP" | "HTTP" | "HTTPS" | "TLS" | "FTP" | "SSH" | "SMTP" => parse_tcp_flags(l4_raw),
-            _ => 0,
-        };
-        (ip, l4)
-    }
-}
-
-// ─── Parsers ──────────────────────────────────────────────────────────────────
-
-fn parse_port(s: &str) -> Option<u16> {
-    s.trim().parse::<u16>().ok()
-}
-
-fn parse_ip(s: &str) -> Result<[u8; 4], String> {
-    let parts: Vec<&str> = s.split('.').collect();
-    if parts.len() != 4 { return Err(format!("invalid IP: {}", s)); }
-    let mut out = [0u8; 4];
-    for (i, p) in parts.iter().enumerate() {
-        out[i] = p.parse::<u8>().map_err(|_| format!("invalid IP octet: {}", p))?;
-    }
-    Ok(out)
-}
-
-/// Parse IPv4 flags field (upper byte of the 16-bit flags+frag-offset).
-/// DF = bit 6 of byte = 0x40, MF = bit 5 = 0x20.
-pub fn parse_ip_flags(s: &str) -> u8 {
-    if s.is_empty() { return 0; }
-    // hex literal
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        return u8::from_str_radix(hex, 16).unwrap_or(0);
-    }
-    // decimal
-    if s.chars().all(|c| c.is_ascii_digit()) {
-        return s.parse::<u8>().unwrap_or(0);
-    }
-    // symbolic: DF, MF, DF+MF
-    let mut flags: u8 = 0;
-    for tok in s.split('+') {
-        flags |= match tok.trim().to_uppercase().as_str() {
-            "DF" => 0x40,
-            "MF" => 0x20,
-            _    => 0,
-        };
-    }
-    flags
-}
-
-/// Parse TCP flags byte from symbolic or hex input.
-pub fn parse_tcp_flags(s: &str) -> u8 {
-    if s.is_empty() { return 0x02; } // default SYN
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        return u8::from_str_radix(hex, 16).unwrap_or(0x02);
-    }
-    if s.chars().all(|c| c.is_ascii_digit()) {
-        return s.parse::<u8>().unwrap_or(0x02);
-    }
-    let mut flags: u8 = 0;
-    for tok in s.split('+') {
-        flags |= match tok.trim().to_uppercase().as_str() {
-            "FIN" => 0x01,
-            "SYN" => 0x02,
-            "RST" => 0x04,
-            "PSH" => 0x08,
-            "ACK" => 0x10,
-            "URG" => 0x20,
-            "ECE" => 0x40,
-            "CWR" => 0x80,
-            _     => 0,
-        };
-    }
-    if flags == 0 { 0x02 } else { flags }
-}
-
-/// Parse ICMP type:code from strings like "8:0", "8", "echo-request", "echo-reply".
-pub fn parse_icmp_type_code(s: &str) -> (u8, u8) {
-    if s.is_empty() { return (8, 0); } // default echo-request
-    match s.to_lowercase().as_str() {
-        "echo-request" | "echo" | "ping" => return (8, 0),
-        "echo-reply"                      => return (0, 0),
-        "dest-unreachable" | "unreach"   => return (3, 0),
-        "time-exceeded"    | "ttl"       => return (11, 0),
-        "redirect"                        => return (5, 0),
-        "timestamp"                       => return (13, 0),
-        "timestamp-reply"                 => return (14, 0),
-        _ => {}
-    }
-    // hex literal like "0x0800" → type=0x08, code=0x00
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        if hex.len() >= 4 {
-            let t = u8::from_str_radix(&hex[..2], 16).unwrap_or(8);
-            let c = u8::from_str_radix(&hex[2..4], 16).unwrap_or(0);
-            return (t, c);
-        }
-    }
-    // "type:code" or just "type"
-    if let Some((t, c)) = s.split_once(':') {
-        let t = t.trim().parse::<u8>().unwrap_or(8);
-        let c = c.trim().parse::<u8>().unwrap_or(0);
-        return (t, c);
-    }
-    let t = s.trim().parse::<u8>().unwrap_or(8);
-    (t, 0)
-}
-
-/// Parse a raw u16 from decimal or hex (for UDP checksum override).
-fn parse_raw_u16(s: &str) -> Option<u16> {
-    if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-        return u16::from_str_radix(hex, 16).ok();
-    }
-    s.parse::<u16>().ok()
-}
-
-fn hex_decode(s: &str) -> Result<Vec<u8>, String> {
-    if s.len() % 2 != 0 {
-        return Err("hex string must have even length".into());
-    }
-    (0..s.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&s[i..i+2], 16)
-            .map_err(|_| format!("invalid hex byte: {}", &s[i..i+2])))
-        .collect()
 }

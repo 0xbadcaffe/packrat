@@ -2,13 +2,13 @@ use super::*;
 use crate::{analysis::telemetry::CaptureCounters, capture::CaptureTask};
 
 impl App {
-    /// Inject a crafted packet into the live packet list.
+    /// Add a crafted packet to local analysis.
     pub fn craft_inject(&mut self) {
         let next_no = self.packet_counter + 1;
         match self.craft.build_packet(next_no) {
             Ok(pkt) => {
                 let label = format!(
-                    "Injected #{} — {} {} → {}",
+                    "Added locally #{} · {} {} → {}",
                     next_no, pkt.protocol, pkt.src, pkt.dst
                 );
                 self.craft.result = Some(Ok(label));

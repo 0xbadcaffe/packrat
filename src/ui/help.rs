@@ -25,7 +25,7 @@ pub fn draw(f: &mut Frame, app: &App) {
             ("g",            "Jump to top"),
             ("G",            "Jump to bottom"),
             ("PgDn / PgUp",  "Page down / up"),
-            ("Tab / F2",     "Open workspace view drawer"),
+            ("F2",           "Open workspace view drawer (Tab also works outside Craft)"),
             ("1-3",          "Traffic / Investigation / Case"),
             ("Esc",          "Return from a detail view to workspace home"),
             (",",            "Open settings window"),

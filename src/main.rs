@@ -4,6 +4,7 @@ use std::{io, time::Duration};
 
 use anyhow::Result;
 use crossterm::{
+    event::{DisableBracketedPaste, EnableBracketedPaste},
     execute,
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
@@ -110,7 +111,7 @@ async fn main() -> Result<()> {
     let result = run_loop(&mut terminal, &mut app, &mut tick_interval, &mut packet_rx, &mut event_reader).await;
 
     disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
+    execute!(terminal.backend_mut(), DisableBracketedPaste, LeaveAlternateScreen)?;
     terminal.show_cursor()?;
     let shutdown = app.stop_background_analysis();
     match &shutdown {
@@ -136,6 +137,7 @@ async fn run_loop(
     let mut redraw_period = Duration::from_millis(app.ui_refresh_ms);
     let mut redraw_interval = time::interval(redraw_period);
     let mut redraw_pending = true;
+    let mut craft_paste_enabled = false;
     loop {
         if let Some(receiver) = app.take_capture_receiver() {
             *packet_rx = receiver;
@@ -171,6 +173,15 @@ async fn run_loop(
             Some(Ok(evt)) = event_reader.next() => {
                 if event::handle(app, evt) {
                     break;
+                }
+                let craft_editing = app.active_tab == packrat_tui::tabs::Tab::Craft && app.craft.editing;
+                if craft_editing != craft_paste_enabled {
+                    if craft_editing {
+                        execute!(terminal.backend_mut(), EnableBracketedPaste)?;
+                    } else {
+                        execute!(terminal.backend_mut(), DisableBracketedPaste)?;
+                    }
+                    craft_paste_enabled = craft_editing;
                 }
                 redraw_pending = true;
             }

@@ -28,7 +28,7 @@ use serde::Deserialize;
 
 use crate::net::packet::{FieldColor, Packet, TreeSection, make_field};
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub struct DissectorDef {
     pub name:      String,
     pub transport: String,
@@ -37,7 +37,7 @@ pub struct DissectorDef {
     pub fields:    Vec<FieldDef>,
 }
 
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
 pub struct FieldDef {
     pub offset:  usize,
     pub length:  usize,
@@ -59,12 +59,16 @@ pub fn load() -> Vec<DissectorDef> {
         Ok(e) => e,
         Err(_) => return Vec::new(),
     };
-    entries
+    let mut layouts: Vec<DissectorDef> = entries
         .flatten()
         .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("toml"))
         .filter_map(|e| fs::read_to_string(e.path()).ok())
         .filter_map(|text| toml::from_str::<DissectorDef>(&text).ok())
-        .collect()
+        .collect();
+    layouts.sort_by(|left, right| {
+        (&left.name, &left.transport, left.port).cmp(&(&right.name, &right.transport, right.port))
+    });
+    layouts
 }
 
 fn dissector_dir() -> Option<PathBuf> {
@@ -74,20 +78,21 @@ fn dissector_dir() -> Option<PathBuf> {
 /// Match loaded dissectors against `pkt` and append custom tree sections.
 pub fn apply(dissectors: &[DissectorDef], pkt: &Packet, sections: &mut Vec<TreeSection>) {
     for def in dissectors {
-        let port_matches = match def.transport.to_lowercase().as_str() {
-            "tcp" | "udp" => {
-                pkt.src_port.map_or(false, |p| p == def.port)
-                    || pkt.dst_port.map_or(false, |p| p == def.port)
-            }
-            _ => false,
+        if pkt.src_port != Some(def.port) && pkt.dst_port != Some(def.port) {
+            continue;
+        }
+        let payload = if def.transport.eq_ignore_ascii_case("udp") {
+            crate::analysis::dns_transactions::udp_payload(pkt).map(|(_, _, payload)| payload)
+        } else if def.transport.eq_ignore_ascii_case("tcp") {
+            crate::analysis::stream::tcp_segment_payload(pkt).map(|(_, payload)| payload)
+        } else {
+            None
         };
-        if !port_matches { continue; }
-
-        let payload = transport_payload(pkt);
+        let Some(payload) = payload else { continue };
         let fields = def.fields.iter().map(|fd| {
-            let end = fd.offset + fd.length;
-            let value = if end <= payload.len() {
-                format_bytes(&payload[fd.offset..end], &fd.display)
+            let end = fd.offset.saturating_add(fd.length);
+            let value = if let Some(bytes) = payload.get(fd.offset..end) {
+                format_bytes(bytes, &fd.display)
             } else {
                 format!("(out of range: payload {} bytes)", payload.len())
             };
@@ -100,13 +105,6 @@ pub fn apply(dissectors: &[DissectorDef], pkt: &Packet, sections: &mut Vec<TreeS
             fields,
         });
     }
-}
-
-/// Skip Ethernet (14) + IP (20) + conservative transport header (8) to reach payload.
-/// For a simulated/truncated packet this may return an empty slice — that is fine.
-fn transport_payload(pkt: &Packet) -> &[u8] {
-    let skip = 14 + 20 + 8;
-    if pkt.bytes.len() > skip { &pkt.bytes[skip..] } else { &[] }
 }
 
 fn format_bytes(bytes: &[u8], display: &str) -> String {

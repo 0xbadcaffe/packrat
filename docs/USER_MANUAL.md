@@ -119,8 +119,9 @@ Run `cargo run -- --help` for the complete option list.
 ## Navigation
 
 The top bar contains five workspaces. Press `1` through `5` to open their home
-views. Press `Tab` or `F2` to open the current workspace's view drawer, and
-`Esc` to return from a detail view to its workspace home.
+views. Press `F2` to open the current workspace's view drawer, and `Esc` to
+return from a detail view to its workspace home. `Tab` also opens the drawer
+outside Craft.
 
 The navigation header shows `Workspace > Screen`. Press `Alt+Left` to return
 through recently visited screens, `Ctrl+P` to search packets, hosts, and
@@ -139,6 +140,51 @@ available. Press `h` for the keyboard reference; scroll it with `j`/`k` or
 `PgUp`/`PgDn`. Press `\` to choose among
 Dark Pro, White Classic, Matrix Green, VSCode Dark, VSCode Light, Accessible
 Dark, Soft Light, and High Contrast themes.
+
+## Generate packets
+
+Press `3` for Case and use the `F2` view drawer to open **Craft**. On
+**Protocol**, press `Enter` and choose TCP, UDP, ICMP, ARP, or a named custom
+protocol over TCP or UDP. The form shows fields for the selected protocol.
+
+Move with `Tab`, `Shift+Tab`, or the arrow keys. Press `Enter` to edit an
+address, port, or payload. Use `Ctrl+U` to clear the field, `Enter` to apply
+the edit, or `Esc` to undo it. Press `Enter` on **Payload format** to interpret
+the input as hex or UTF-8 text. Hex accepts contiguous bytes such as `badcaffe`,
+spaced bytes, or a single `0x` prefix. An empty payload is zero bytes.
+
+For an interface control document (ICD) with fixed payload fields, translate
+the layout into a Packrat dissector `.toml` file in
+`~/.config/packrat/dissectors/` (or `$XDG_CONFIG_HOME/packrat/dissectors/`).
+Press `r` in the protocol picker to reload the list, then select the layout by
+name. Packrat fills in the transport and destination port from the layout. You
+can edit the ports and each payload field.
+
+```toml
+name = "Example Telemetry"
+transport = "udp"
+port = 9000
+
+[[fields]]
+name = "Message ID"
+offset = 0
+length = 2
+display = "dec"
+
+[[fields]]
+name = "Tag"
+offset = 2
+length = 4
+display = "ascii"
+```
+
+Offsets count from the TCP or UDP payload. Fields use hex, unsigned
+big-endian decimal for lengths of 1, 2, or 4 bytes, space-separated decimal
+bytes for other lengths, or ASCII. Empty fields and gaps are zero-filled.
+
+Check the hex and ASCII preview before pressing `x` to add the packet to
+local analysis. Use `PgUp` and `PgDn` to scroll the bytes. Craft runs inside
+Packrat without sending traffic on a network interface.
 
 ## Preferences
 

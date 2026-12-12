@@ -10,6 +10,18 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 
 /// Handle a crossterm event. Returns `true` if the app should quit.
 pub fn handle(app: &mut App, event: Event) -> bool {
+    if let Event::Paste(text) = &event
+        && app.active_tab == Tab::Craft
+        && app.craft.editing
+        && !app.alert_overlay_open
+    {
+        if text.contains('\r') {
+            app.craft.insert_text(&text.replace("\r\n", "\n").replace('\r', "\n"));
+        } else {
+            app.craft.insert_text(text);
+        }
+        return false;
+    }
     let Event::Key(key) = event else {
         return false;
     };
@@ -34,7 +46,7 @@ pub fn handle(app: &mut App, event: Event) -> bool {
 
     let editing_tab = match app.active_tab {
         Tab::Strings => app.strings_search_active,
-        Tab::Craft => app.craft.editing,
+        Tab::Craft => app.craft.editing || app.craft.picker.is_some(),
         Tab::Security => app.security_tab == SecuritySubTab::Replay && app.replay_editing,
         Tab::Scanner => app.scan_editing,
         Tab::Traceroute => app.traceroute.editing,
@@ -56,6 +68,10 @@ pub fn handle(app: &mut App, event: Event) -> bool {
     if in_text_mode
         && matches!(key.code, KeyCode::Char(_))
         && !(key.modifiers - KeyModifiers::SHIFT).is_empty()
+        && !(app.active_tab == Tab::Craft
+            && app.craft.editing
+            && key.code == KeyCode::Char('u')
+            && key.modifiers == KeyModifiers::CONTROL)
     {
         return false;
     }
@@ -141,7 +157,9 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
-    if !in_text_mode && matches!(key.code, KeyCode::Tab | KeyCode::F(2)) {
+    if !in_text_mode
+        && (key.code == KeyCode::F(2) || (key.code == KeyCode::Tab && app.active_tab != Tab::Craft))
+    {
         app.open_view_menu();
         return false;
     }
