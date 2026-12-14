@@ -70,7 +70,7 @@ fn about_in_each_workspace_shows_the_build_version_and_preserves_the_view() {
     for workspace in [Workspace::Traffic, Workspace::Inspect, Workspace::Case] {
         app.select_workspace(workspace);
         let original_tab = app.active_tab;
-        key(&mut app, if workspace == Workspace::Traffic { KeyCode::Tab } else { KeyCode::F(2) });
+        key(&mut app, KeyCode::F(2));
         assert!(screen(&app, 28, 9).contains("End: About"));
         key(&mut app, KeyCode::End);
         assert_eq!(app.view_menu_cursor, workspace.views().len());

@@ -74,7 +74,6 @@ pub(super) fn handle_packet_preview(app: &mut App, key: KeyEvent) -> bool {
             };
         }
         KeyCode::Right if app.packet_pane == PacketPane::List => app.packet_pane = PacketPane::Fields,
-        KeyCode::Left if app.packet_pane == PacketPane::Fields => app.packet_pane = PacketPane::List,
         KeyCode::Char('v') => {
             app.packet_pane = PacketPane::List;
             if app.navigation_history.last() == Some(&Tab::Investigate) {
@@ -109,7 +108,8 @@ fn handle_inspector_keys(app: &mut App, pane: PacketPane, code: KeyCode) -> bool
         (PacketPane::Fields, KeyCode::End | KeyCode::Char('G')) => app.header_cursor_end(),
         (PacketPane::Fields, KeyCode::PageUp) => app.move_header_cursor(false, 8),
         (PacketPane::Fields, KeyCode::PageDown) => app.move_header_cursor(true, 8),
-        (PacketPane::Fields, KeyCode::Enter | KeyCode::Right) => app.jump_selected_header_to_bytes(),
+        (PacketPane::Fields, KeyCode::Enter | KeyCode::Right) => app.branch_key(true),
+        (PacketPane::Fields, KeyCode::Left) => app.branch_key(false),
         (PacketPane::Fields, KeyCode::Char('/')) => app.start_header_search(),
         (PacketPane::Fields, KeyCode::Char('c')) => app.clear_header_search(),
         (PacketPane::Fields, KeyCode::Char('f')) => app.apply_selected_header_filter(),

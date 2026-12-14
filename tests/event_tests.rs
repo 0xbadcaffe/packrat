@@ -21,6 +21,8 @@ use rstest::rstest;
 
 #[path = "support/critical.rs"]
 mod critical;
+#[path = "event/inspection.rs"]
+mod inspection;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

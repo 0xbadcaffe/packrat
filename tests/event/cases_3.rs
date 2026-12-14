@@ -211,8 +211,9 @@ async fn investigate_derived_header_without_offset_stays_in_headers() {
     event::handle(&mut app, key(KeyCode::Enter));
     app.investigation_view = InvestigationView::Decode;
 
-    assert_eq!(app.visible_packet_header_fields()[0].path, "frame.number");
-    assert_eq!(app.visible_packet_header_fields()[0].offset, None);
+    event::handle(&mut app, key(KeyCode::Down));
+    assert_eq!(app.visible_packet_header_fields()[1].path, "frame.number");
+    assert_eq!(app.visible_packet_header_fields()[1].offset, None);
     event::handle(&mut app, key(KeyCode::Enter));
 
     assert_eq!(app.investigation_view, InvestigationView::Decode);

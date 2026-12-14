@@ -160,6 +160,28 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
+    if !in_text_mode && !app.picking_iface && matches!(app.active_tab, Tab::Packets | Tab::Investigate) {
+        match key.code {
+            KeyCode::F(7) | KeyCode::F(8) => {
+                app.step_inspected_packet(key.code == KeyCode::F(8));
+                return false;
+            }
+            KeyCode::Tab | KeyCode::BackTab => {
+                let reverse = key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT);
+                if app.active_tab == Tab::Packets {
+                    app.packet_pane = match (app.packet_pane, reverse) {
+                        (PacketPane::List, false) | (PacketPane::Bytes, true) => PacketPane::Fields,
+                        (PacketPane::Fields, false) | (PacketPane::List, true) => PacketPane::Bytes,
+                        _ => PacketPane::List,
+                    };
+                } else {
+                    handle_investigate(app, KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE));
+                }
+                return false;
+            }
+            _ => {}
+        }
+    }
     if !in_text_mode
         && (key.code == KeyCode::F(2) || (key.code == KeyCode::Tab && app.active_tab != Tab::Craft))
     {

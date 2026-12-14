@@ -1,4 +1,5 @@
 use super::*;
+mod tree;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum PacketPane {
@@ -152,7 +153,7 @@ impl App {
         let fields = self.packet_header_fields();
         let query = self.field_query().trim();
         if query.is_empty() {
-            fields
+            self.protocol_tree(fields)
         } else {
             packet_fields::filter_fields(&fields, query)
         }

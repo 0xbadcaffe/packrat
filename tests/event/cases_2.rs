@@ -44,9 +44,9 @@ async fn numeric_workspace_switch(#[case] code: KeyCode, #[case] expected: Tab) 
 }
 
 #[tokio::test]
-async fn tab_opens_workspace_view_menu_and_enter_selects_view() {
+async fn f2_opens_workspace_view_menu_and_enter_selects_view() {
     let mut app = App::new_for_test();
-    event::handle(&mut app, key(KeyCode::Tab));
+    event::handle(&mut app, key(KeyCode::F(2)));
     assert!(app.view_menu_open);
 
     event::handle(&mut app, key(KeyCode::Down));

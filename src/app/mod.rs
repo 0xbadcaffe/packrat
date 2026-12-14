@@ -131,6 +131,7 @@ pub struct App {
     pub strings_filter: String,
     pub packet_pane: PacketPane,
     packet_preview: PacketPreview,
+    collapsed_layers: std::collections::HashSet<String>,
     pub(crate) byte_row_width: std::cell::Cell<usize>,
     pub recording: bool,
     restoring_project: bool,

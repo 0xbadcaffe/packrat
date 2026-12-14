@@ -119,13 +119,22 @@ fn draw_fields(
         .take(visible)
         .map(|(index, field)| {
             let prefix = if index == selected { "> " } else { "  " };
-            let label = format!(
-                "{prefix}{}: {}",
-                display_text(&field.layer),
-                display_text(&field.label)
-            );
+            let label = if field.path.starts_with("layer.") {
+                let marker = if app.layer_collapsed(&field.layer) {
+                    "▸"
+                } else {
+                    "▾"
+                };
+                format!("{prefix}{marker} {}", display_text(&field.layer))
+            } else {
+                format!(
+                    "{prefix}  {} = {}",
+                    display_text(&field.label),
+                    display_text(&field.value)
+                )
+            };
             Line::styled(
-                format!("{label} = {}", display_text(&field.value)),
+                label,
                 if index == selected {
                     selected_style()
                 } else {
@@ -136,6 +145,10 @@ fn draw_fields(
         .collect();
     f.render_widget(Paragraph::new(lines), rows);
     if detail.height == 0 {
+        return;
+    }
+    if field.path.starts_with("layer.") {
+        f.render_widget(Paragraph::new("← collapse  → expand"), detail);
         return;
     }
     let location = match (field.offset, field.length) {
