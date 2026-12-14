@@ -55,6 +55,31 @@ fn selected(app: &App) -> String {
 }
 
 #[test]
+fn copy_uses_visible_value_and_exact_captured_bytes_without_touching_desktop() {
+    let mut app = App::new_for_test();
+    app.inject_packet(tcp_packet(1));
+    press(&mut app, KeyCode::Tab);
+    assert!(app.inspection_copy_text(true).is_none());
+    press(&mut app, KeyCode::Char('/'));
+    for c in "tcp.seq".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.inspection_copy_text(false).as_deref(), Some("16909060"));
+    assert_eq!(
+        app.inspection_copy_text(true).as_deref(),
+        Some("01 02 03 04")
+    );
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Right);
+    assert_eq!(app.inspection_copy_text(false).as_deref(), Some("02"));
+    assert_eq!(
+        app.inspection_copy_text(true).as_deref(),
+        Some("01 02 03 04")
+    );
+}
+
+#[test]
 fn filter_from_selected_sequence_or_flag_keeps_source_packet() {
     for query in ["tcp.seq", "tcp.flags.syn"] {
         let mut app = App::new_for_test();

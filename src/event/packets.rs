@@ -106,6 +106,10 @@ fn handle_field_search(app: &mut App, code: KeyCode) -> bool {
 
 fn handle_inspector_keys(app: &mut App, pane: PacketPane, code: KeyCode) -> bool {
     match (pane, code) {
+        (PacketPane::Fields | PacketPane::Bytes, KeyCode::Char('y' | 'Y')) => {
+            app.copy_inspection(code == KeyCode::Char('Y'));
+            return true;
+        }
         (PacketPane::Fields, KeyCode::Down | KeyCode::Char('j')) => app.header_cursor_down(),
         (PacketPane::Fields, KeyCode::Up | KeyCode::Char('k')) => app.header_cursor_up(),
         (PacketPane::Fields, KeyCode::Home | KeyCode::Char('g')) => app.header_cursor_home(),

@@ -51,6 +51,7 @@ pub fn draw(f: &mut Frame, app: &App) {
             ("Ctrl+G / Ctrl+F", "Frame number / find text or hex:01 02 in current list or tray"),
             ("F4 / F5", "Previous / next byte match, wrapping at the end"),
             ("f", "Filter traffic by the selected field"),
+            ("y / Y", "Copy value or current byte / captured field bytes as hex"),
             ("← / →", "Collapse or expand a protocol; return to parent or jump to bytes"),
             ("m",     "Pin selected packet and continue browsing; pinned rows show *"),
             ("v",     "Open or return to the investigation tray"),
