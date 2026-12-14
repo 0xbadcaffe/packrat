@@ -125,12 +125,19 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
-    if app.packet_comparison.is_some() {
-        if matches!(
-            key.code,
-            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('=')
-        ) {
-            app.packet_comparison = None;
+    if let Some(diff) = &app.packet_comparison {
+        let last = diff.left_length.max(diff.right_length).saturating_sub(1);
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q' | '=') => app.packet_comparison = None,
+            KeyCode::Up => app.comparison_offset = app.comparison_offset.saturating_sub(8),
+            KeyCode::Down => app.comparison_offset = (app.comparison_offset + 8).min(last),
+            KeyCode::PageUp => app.comparison_offset = app.comparison_offset.saturating_sub(64),
+            KeyCode::PageDown => app.comparison_offset = (app.comparison_offset + 64).min(last),
+            KeyCode::Home => app.comparison_offset = 0,
+            KeyCode::End => app.comparison_offset = last,
+            KeyCode::Left => app.comparison_field = app.comparison_field.saturating_sub(1),
+            KeyCode::Right => app.comparison_field = (app.comparison_field + 1).min(diff.field_differences.len().saturating_sub(1)),
+            _ => {}
         }
         return false;
     }

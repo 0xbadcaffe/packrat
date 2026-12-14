@@ -72,6 +72,22 @@ fn setup() -> App {
 }
 
 #[test]
+fn comparison_shows_wire_bytes_and_field_changes_and_restores_focus() {
+    let mut app = setup();
+    press(&mut app, KeyCode::Esc);
+    type_text(&mut app, "v=");
+    let view = screen(&app);
+    assert!(
+        view.contains("Compare #2") && view.contains("tcp.seq: 2 -> 1"),
+        "{view}"
+    );
+    assert!(view.contains("First difference 0x0029"));
+    assert!(view.contains("00 02") && view.contains("00 01"));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.worklist.active_packet_no(), Some(2));
+}
+
+#[test]
 fn export_only_contains_selected_bytes_and_matching_notes() {
     let mut app = setup();
     type_text(&mut app, "aSequence");

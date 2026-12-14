@@ -150,6 +150,8 @@ impl App {
             return;
         };
         self.packet_comparison = Some(packet_compare::compare(left, right));
+        self.comparison_offset = self.packet_comparison.as_ref().and_then(|c| c.first_byte_difference).unwrap_or(0);
+        self.comparison_field = 0;
     }
 
     pub fn mark_selected_packet_for_investigation(&mut self) {

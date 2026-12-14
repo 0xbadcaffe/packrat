@@ -152,6 +152,8 @@ pub struct App {
     pub flows_sort: FlowSort,
     pub stream_overlay: Option<StreamOverlayState>,
     pub packet_comparison: Option<PacketComparison>,
+    pub(crate) comparison_offset: usize,
+    pub(crate) comparison_field: usize,
     pub lua_plugins: PluginManager,
     pub lua_reload_msg: Option<String>,
     pub craft: CraftState,

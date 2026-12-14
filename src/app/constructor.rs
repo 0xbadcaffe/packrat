@@ -106,6 +106,8 @@ impl App {
             flows_sort: FlowSort::Bytes,
             stream_overlay: None,
             packet_comparison: None,
+            comparison_offset: 0,
+            comparison_field: 0,
             lua_plugins: {
                 let mut pm = PluginManager::new();
                 pm.reload();
