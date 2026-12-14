@@ -131,8 +131,12 @@ impl App {
     /// dissectors loaded from ~/.config/packrat/dissectors/.
     pub fn dissect_packet(&self, pkt: &Packet) -> Vec<TreeSection> {
         let mut sections = crate::net::tree::build_tree(pkt, self.selected_iface == "simulated");
-        crate::dissector::apply(&self.dissectors, pkt, &mut sections);
-        self.lua_plugins.apply(pkt, &mut sections);
+        self.append_custom_dissections(pkt, &mut sections);
         sections
+    }
+
+    pub(super) fn append_custom_dissections(&self, pkt: &Packet, sections: &mut Vec<TreeSection>) {
+        crate::dissector::apply(&self.dissectors, pkt, sections);
+        self.lua_plugins.apply(pkt, sections);
     }
 }

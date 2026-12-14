@@ -161,6 +161,7 @@ impl App {
     }
 
     pub fn pin_investigation_item(&mut self, item: InvestigationItem) -> bool {
+        let previous = self.worklist.active;
         let label = item.label();
         let added = if let InvestigationItem::Packet(no) = &item {
             let Some(packet) = self.packet_by_no(*no).cloned() else {
@@ -178,6 +179,10 @@ impl App {
             self.worklist.add(item)
         };
         self.project_dirty |= added;
+        if self.worklist.active != previous {
+            self.investigation_scroll = 0;
+            self.reset_header_focus();
+        }
         self.set_status(if added {
             format!("Pinned {label} to investigation tray")
         } else {
@@ -407,9 +412,17 @@ impl App {
         if self.worklist.retained_packet(packet_no).is_none() {
             return;
         }
-        self.navigate_to(Tab::Investigate);
+        self.worklist.open = true;
+        self.packet_pane = PacketPane::List;
+        if self.navigation_history.last() == Some(&Tab::Investigate) {
+            self.navigate_back();
+        } else {
+            self.navigate_to(Tab::Investigate);
+        }
+        if !matches!(self.investigation_view, InvestigationView::Decode | InvestigationView::Bytes) {
+            self.investigation_view = InvestigationView::Decode;
+        }
         self.investigation_scroll = 0;
-        self.reset_header_focus();
     }
 
     pub fn toggle_worklist(&mut self) {
@@ -447,7 +460,6 @@ impl App {
         let next = (self.investigation_view.index() + 1) % InvestigationView::COUNT;
         self.investigation_view = InvestigationView::from_index(next);
         self.investigation_scroll = 0;
-        self.reset_header_focus();
     }
 
     pub fn investigation_prev_view(&mut self) {
@@ -459,7 +471,6 @@ impl App {
         };
         self.investigation_view = InvestigationView::from_index(prev);
         self.investigation_scroll = 0;
-        self.reset_header_focus();
     }
 
     pub fn investigation_scroll_down(&mut self) {

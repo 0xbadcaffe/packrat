@@ -48,6 +48,7 @@ impl App {
         self.saved_alert_archive_report = None;
         self.investigation_scroll = 0;
         self.reset_header_focus();
+        self.reset_packet_preview();
         self.total_bytes = 0;
         self.packet_counter = 0;
         self.flows_selected = None;

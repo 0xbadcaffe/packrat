@@ -8,6 +8,7 @@ pub mod investigate;
 pub mod notebook;
 pub mod objects;
 pub mod packets;
+mod packet_inspector;
 pub mod rules;
 pub mod scanner;
 pub mod security;

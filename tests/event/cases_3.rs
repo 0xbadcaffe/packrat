@@ -1,5 +1,154 @@
 use super::*;
 
+fn inspector_screen(app: &App, width: u16, height: u16) -> String {
+    use ratatui::{Terminal, backend::TestBackend};
+
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| packrat_tui::ui::draw(frame, app)).unwrap();
+    let buffer = terminal.backend().buffer();
+    let mut result = String::new();
+    for y in 0..height {
+        for x in 0..width {
+            result.push_str(buffer[(x, y)].symbol());
+        }
+        result.push('\n');
+    }
+    result
+}
+
+#[test]
+fn byte_inspector_handles_empty_and_single_byte_captures() {
+    for bytes in [vec![], vec![b'Z']] {
+        let mut app = App::new_for_test();
+        let mut pkt = packet(1);
+        pkt.length = bytes.len() as u16;
+        pkt.bytes = bytes;
+        app.inject_packet(pkt);
+        event::handle(&mut app, key(KeyCode::F(3)));
+        event::handle(&mut app, key(KeyCode::F(3)));
+        for code in [KeyCode::End, KeyCode::Down, KeyCode::Right, KeyCode::PageUp] {
+            event::handle(&mut app, key(code));
+            assert_eq!(app.byte_position(), 0);
+        }
+        let screen = inspector_screen(&app, 30, 14);
+        if app.selected_packet().unwrap().bytes.is_empty() {
+            assert!(screen.contains("No captured bytes"), "{screen}");
+        } else {
+            assert!(screen.contains("5a") && screen.contains("| Z"), "{screen}");
+        }
+    }
+}
+
+#[test]
+fn traffic_inspector_keeps_its_frame_and_reaches_the_end_in_hex_and_ascii() {
+    use packrat_tui::app::PacketPane;
+
+    for width in [42, 120] {
+        let mut app = App::new_for_test();
+        app.auto_scroll = true;
+        let mut payload = vec![0; 512];
+        payload.push(b'Z');
+        let packet = tcp_payload_packet(1, &payload);
+        let last = packet.bytes.len() - 1;
+        app.inject_packet(packet);
+
+        event::handle(&mut app, key(KeyCode::Right));
+        assert_eq!(app.packet_pane, PacketPane::Fields);
+        event::handle(&mut app, key(KeyCode::Down));
+        assert_eq!(app.field_position(), 1);
+        app.inject_packet(tcp_packet(2));
+        assert_eq!(app.selected_packet().unwrap().no, 1);
+
+        event::handle(&mut app, key(KeyCode::Char('/')));
+        for c in "tcp.seq".chars() {
+            event::handle(&mut app, key(KeyCode::Char(c)));
+        }
+        event::handle(&mut app, key(KeyCode::Enter));
+        let field_screen = inspector_screen(&app, width, 24);
+        assert!(field_screen.contains("16909060"), "{field_screen}");
+        event::handle(&mut app, key(KeyCode::Enter));
+        assert_eq!(app.packet_pane, PacketPane::Bytes);
+        assert_eq!(app.byte_position(), 38);
+        let bytes_screen = inspector_screen(&app, width, 24);
+        assert!(bytes_screen.contains("0x0026 (38)"), "{bytes_screen}");
+
+        event::handle(&mut app, key(KeyCode::Down));
+        let row_width = app.byte_position() - 38;
+        assert!((1..=16).contains(&row_width));
+        let moved = inspector_screen(&app, width, 24);
+        assert!(moved.contains(&format!("0x{:04x} ({})", 38 + row_width, 38 + row_width)), "{moved}");
+        event::handle(&mut app, key(KeyCode::Up));
+        assert_eq!(app.byte_position(), 38);
+        event::handle(&mut app, key(KeyCode::Right));
+        assert_eq!(app.byte_position(), 39);
+        event::handle(&mut app, key(KeyCode::Left));
+        assert_eq!(app.byte_position(), 38);
+        event::handle(&mut app, key(KeyCode::PageDown));
+        assert_eq!(app.byte_position(), 38 + 8 * row_width);
+        event::handle(&mut app, key(KeyCode::End));
+        event::handle(&mut app, key(KeyCode::Right));
+        assert_eq!(app.byte_position(), last);
+        let end_screen = inspector_screen(&app, width, 24);
+        assert!(end_screen.lines().any(|line| {
+            line.split_once('|').is_some_and(|(hex, ascii)| hex.contains("5a") && ascii.contains('Z'))
+        }), "{end_screen}");
+
+        event::handle(&mut app, key(KeyCode::Esc));
+        event::handle(&mut app, key(KeyCode::Down));
+        assert_eq!(app.selected_packet().unwrap().no, 2);
+        assert_eq!(app.byte_position(), 0);
+        assert!(app.field_query().is_empty());
+    }
+}
+
+#[test]
+fn investigation_adds_packets_without_losing_its_view_and_scrolls_the_tray() {
+    let mut app = App::new_for_test();
+    for frame in 1..=30 {
+        app.inject_packet(tcp_payload_packet(frame, b"ABCDEFG"));
+    }
+    app.selected = Some(0);
+    event::handle(&mut app, key(KeyCode::Enter));
+    assert_eq!(app.investigation_view, InvestigationView::Decode);
+    event::handle(&mut app, key(KeyCode::F(3)));
+    event::handle(&mut app, key(KeyCode::End));
+    let last_byte = app.byte_position();
+
+    event::handle(&mut app, key(KeyCode::Char('a')));
+    assert_eq!(app.active_tab, Tab::Packets);
+    event::handle(&mut app, key(KeyCode::Right));
+    event::handle(&mut app, key(KeyCode::Esc));
+    event::handle(&mut app, key(KeyCode::Esc));
+    assert_eq!(app.active_tab, Tab::Investigate);
+    assert_eq!(app.byte_position(), last_byte);
+
+    event::handle(&mut app, key(KeyCode::Char('a')));
+    for _ in 0..29 {
+        event::handle(&mut app, key(KeyCode::Down));
+        event::handle(&mut app, key(KeyCode::Char('m')));
+    }
+    event::handle(&mut app, key(KeyCode::Char('m')));
+    assert_eq!(app.worklist.packet_nos(), (1..=30).collect::<Vec<_>>());
+    event::handle(&mut app, key(KeyCode::Esc));
+    assert_eq!(app.active_tab, Tab::Investigate);
+    assert_eq!(app.investigation_view, InvestigationView::Bytes);
+    assert_eq!(app.active_investigation_packet().unwrap().no, 30);
+    assert_eq!(app.byte_position(), 0);
+    let screen = inspector_screen(&app, 114, 18);
+    assert!(screen.contains("> #30"), "{screen}");
+    event::handle(&mut app, key(KeyCode::Right));
+    assert_eq!(app.byte_position(), 1);
+    event::handle(&mut app, key(KeyCode::Char('p')));
+    assert_eq!(app.active_investigation_packet().unwrap().no, 29);
+    assert_eq!(app.byte_position(), 0);
+    event::handle(&mut app, key(KeyCode::F(3)));
+    event::handle(&mut app, key(KeyCode::End));
+    let end = app.field_position();
+    assert!(end > 10);
+    event::handle(&mut app, key(KeyCode::Up));
+    assert_eq!(app.field_position(), end - 1);
+}
+
 #[tokio::test]
 async fn investigate_headers_searches_tcp_fields_without_global_palette() {
     let mut app = App::new_for_test();

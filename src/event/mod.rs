@@ -1,5 +1,5 @@
 use crate::app::GraphUiModeState;
-use crate::app::{App, InvestigationView, ObjectsSubTab, SecuritySubTab};
+use crate::app::{App, InvestigationView, ObjectsSubTab, PacketPane, SecuritySubTab};
 use crate::model::project::ProjectSaveMode;
 use crate::scan::{ScanField, ScanMode};
 use crate::tabs::{Tab, Workspace};
@@ -56,7 +56,7 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         Tab::Notebook => app.notebook_editing || app.notebook_searching,
         Tab::Hosts => app.hosts_searching || app.hosts_tagging,
         Tab::OperatorGraph => app.graph_ui.searching,
-        Tab::Investigate => app.header_searching,
+        Tab::Investigate | Tab::Packets => app.field_search_active(),
         _ => false,
     };
     let in_text_mode = editing_tab
@@ -173,7 +173,17 @@ pub fn handle(app: &mut App, event: Event) -> bool {
     }
 
     if !in_text_mode && key.code == KeyCode::Esc
-        && ((app.active_tab == Tab::Packets && app.clear_flow_packet_filter()) || app.return_to_workspace_home())
+        && app.active_tab == Tab::Packets && app.packet_pane != PacketPane::List
+    {
+        app.packet_pane = PacketPane::List;
+        return false;
+    }
+
+    if !in_text_mode && key.code == KeyCode::Esc
+        && ((app.active_tab == Tab::Packets
+            && app.navigation_history.last() != Some(&Tab::Investigate)
+            && app.clear_flow_packet_filter())
+            || app.return_to_workspace_home())
     {
         return false;
     }
@@ -219,6 +229,11 @@ pub fn handle(app: &mut App, event: Event) -> bool {
             Tab::TlsAnalysis => handle_tls(app, key),
             Tab::OperatorGraph => handle_graph(app, key),
             Tab::Investigate => handle_investigate(app, key),
+            Tab::Packets => {
+                if !handle_packet_preview(app, key) {
+                    handle_main(app, key);
+                }
+            }
             _ => handle_main(app, key),
         }
     }

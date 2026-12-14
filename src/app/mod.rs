@@ -63,6 +63,8 @@ mod feeds_scenario;
 mod graph_state;
 pub use graph_state::{GraphUiModeState, GraphUiState};
 mod header_inspection;
+pub use header_inspection::PacketPane;
+use header_inspection::PacketPreview;
 mod incidents;
 mod ingest;
 mod inspection_http3;
@@ -127,7 +129,9 @@ pub struct App {
     pub dyn_scroll: usize,
     pub analysis_section: usize,
     pub strings_filter: String,
-    pub _hex_scroll: u16,
+    pub packet_pane: PacketPane,
+    packet_preview: PacketPreview,
+    pub(crate) byte_row_width: std::cell::Cell<usize>,
     pub recording: bool,
     restoring_project: bool,
     pub pcap_path: String,

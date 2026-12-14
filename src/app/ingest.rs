@@ -197,9 +197,14 @@ impl App {
         }
 
         if self.packet_matches_filter(&pkt) {
+            let reviewing_packets = self.active_tab == Tab::Packets
+                && (self.packet_pane != PacketPane::List
+                    || self.navigation_history.last() == Some(&Tab::Investigate));
+            let follow_tail = self.auto_scroll && !reviewing_packets
+                && self.selected == self.filtered.len().checked_sub(1);
             self.filtered
                 .push_back(self.packet_index_base.saturating_add(self.packets.len()));
-            if self.auto_scroll {
+            if follow_tail {
                 self.selected = Some(self.filtered.len().saturating_sub(1));
             } else if self.selected.is_none() {
                 self.selected = Some(0);

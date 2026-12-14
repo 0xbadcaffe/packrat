@@ -3,28 +3,31 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Cell, List, ListItem, Paragraph, Row, Table, Wrap},
+    widgets::{Block, BorderType, Borders, Cell, List, ListItem, Paragraph, Row, Table},
 };
 
-use crate::app::AppView as App;
+use crate::app::{AppView as App, InvestigationItem, PacketPane};
 use crate::ui::helpers::{truncate, pad_right};
 use crate::ui::theme::*;
 
 pub fn draw(f: &mut Frame, app: &App, area: Rect) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(38), Constraint::Min(0)])
+        .constraints([
+            if app.packet_pane == PacketPane::List {
+                Constraint::Percentage(38)
+            } else {
+                Constraint::Length(4)
+            },
+            Constraint::Min(0),
+        ])
         .split(area);
 
     draw_packet_list(f, app, chunks[0]);
 
-    let bottom = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(42), Constraint::Min(0)])
-        .split(chunks[1]);
-
-    draw_protocol_tree(f, app, bottom[0]);
-    draw_hex_dump(f, app, bottom[1]);
+    if let Some(packet) = app.selected_packet() {
+        super::packet_inspector::draw(f, app, packet, app.packet_pane, chunks[1]);
+    }
 }
 
 fn draw_packet_list(f: &mut Frame, app: &App, area: Rect) {
@@ -89,8 +92,10 @@ fn draw_packet_list(f: &mut Frame, app: &App, area: Rect) {
         let bg = if selected { C_SEL_BG() } else { C_BG() };
         let fg = if selected { Color::White } else { C_FG() };
         let proto_fg = if selected { Color::White } else { proto_color(&p.protocol) };
+        let pinned = app.worklist.items.contains(&InvestigationItem::Packet(p.no));
+        let number = if pinned { format!("{}*", p.no) } else { p.no.to_string() };
         rows.push(Row::new(vec![
-            Cell::from(p.no.to_string()).style(Style::default().fg(C_FG3()).bg(bg)),
+            Cell::from(number).style(Style::default().fg(if pinned { C_CYAN() } else { C_FG3() }).bg(bg)),
             Cell::from(format!("{:.4}", p.timestamp)).style(Style::default().fg(C_FG2()).bg(bg)),
             Cell::from(delta_ms).style(Style::default().fg(C_FG3()).bg(bg)),
             Cell::from(p.src.clone()).style(Style::default().fg(fg).bg(bg)),
@@ -119,7 +124,7 @@ fn draw_packet_list(f: &mut Frame, app: &App, area: Rect) {
             .border_type(BorderType::Plain)
             .border_style(Style::default().fg(C_BORDER()))
             .title(Span::styled(
-                format!(" Packets [{}/{}] ", app.filtered.len(), app.packets.len()),
+                format!(" Packets [{}/{}]  F3 panes  m pin  v investigation ", app.filtered.len(), app.packets.len()),
                 Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD),
             )))
         .style(Style::default().bg(C_BG()));
@@ -136,22 +141,6 @@ pub fn draw_packet_detail(f: &mut Frame, app: &App, pkt: &crate::net::packet::Pa
         .split(area);
     draw_protocol_tree_for(f, app, pkt, hchunks[0]);
     draw_hex_dump_for(f, pkt, hchunks[1]);
-}
-
-fn draw_protocol_tree(f: &mut Frame, app: &App, area: Rect) {
-    let Some(pkt) = app.selected_packet() else {
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Plain)
-            .border_style(Style::default().fg(C_BORDER()))
-            .title(Span::styled(" Protocol Tree ", Style::default().fg(C_GREEN()).add_modifier(Modifier::BOLD)));
-        let p = Paragraph::new("No packet selected.\n\nPress Space to start capture,\nthen j/k to navigate.")
-            .style(Style::default().fg(C_FG3()))
-            .block(block);
-        f.render_widget(p, area);
-        return;
-    };
-    draw_protocol_tree_for(f, app, pkt, area);
 }
 
 fn draw_protocol_tree_for(
@@ -199,22 +188,6 @@ fn draw_protocol_tree_for(
     f.render_widget(list, area);
 }
 
-fn draw_hex_dump(f: &mut Frame, app: &App, area: Rect) {
-    let Some(pkt) = app.selected_packet() else {
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Plain)
-            .border_style(Style::default().fg(C_BORDER()))
-            .title(Span::styled(" Hex Dump ", Style::default().fg(C_YELLOW()).add_modifier(Modifier::BOLD)));
-        let p = Paragraph::new("No packet selected.")
-            .style(Style::default().fg(C_FG3()))
-            .block(block)
-            .wrap(Wrap { trim: false });
-        f.render_widget(p, area);
-        return;
-    };
-    draw_hex_dump_for(f, pkt, area);
-}
 
 fn draw_hex_dump_for(f: &mut Frame, pkt: &crate::net::packet::Packet, area: Rect) {
     let block = Block::default()
