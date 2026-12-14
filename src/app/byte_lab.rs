@@ -62,6 +62,24 @@ impl App {
         match code {
             KeyCode::Esc | KeyCode::Char('q') => return,
             KeyCode::Char('i') => lab.show("Interpret", interpret(&lab.data)),
+            KeyCode::Char('e') => {
+                lab.show("Entropy", crate::analysis::byte_lab::entropy(&lab.data))
+            }
+            KeyCode::Char('r') => {
+                let peers: Vec<_> = self
+                    .worklist
+                    .packet_nos()
+                    .into_iter()
+                    .filter(|no| *no != lab.frame)
+                    .filter_map(|no| {
+                        Some((no, self.worklist.retained_packet(no)?.bytes.as_slice()))
+                    })
+                    .collect();
+                lab.show(
+                    "Patterns",
+                    crate::analysis::byte_lab::patterns(&lab.data, &peers),
+                );
+            }
             KeyCode::Char('b') => {
                 lab.show("Bits", bit_lines(&lab.data, 0));
                 lab.bit = Some(0);

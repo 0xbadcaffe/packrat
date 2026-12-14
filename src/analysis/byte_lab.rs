@@ -1,6 +1,63 @@
 //! Read-only interpretations. Never synthesize missing bytes or assume a type.
 use chrono::DateTime;
 
+pub fn entropy(data: &[u8]) -> Vec<String> {
+    use crate::net::inspector::shannon_entropy;
+    let mut lines = vec![format!(
+        "Selection: {:.3} bits/byte (not proof of encryption)",
+        shannon_entropy(data)
+    )];
+    let window = data.len().div_ceil(64).max(32);
+    for (i, chunk) in data.chunks(window).enumerate() {
+        let value = shannon_entropy(chunk);
+        let bar = "#".repeat((value * 3.).round() as usize);
+        lines.push(format!(
+            "+{:04x}  {:5} B  {value:.3}  {bar}",
+            i * window,
+            chunk.len()
+        ));
+    }
+    lines
+}
+
+pub fn patterns(data: &[u8], peers: &[(u64, &[u8])]) -> Vec<String> {
+    use std::collections::HashMap;
+    let mut lines = vec!["Exact selection in pinned frames (first offset)".into()];
+    if data.is_empty() {
+        return lines;
+    }
+    let finder = memchr::memmem::Finder::new(data);
+    for (no, packet) in peers {
+        if let Some(pos) = finder.find(packet) {
+            lines.push(format!("#{no} at 0x{pos:04x}"));
+        }
+    }
+    if lines.len() == 1 {
+        lines.push("No other matches".into());
+    }
+    lines.push("Repeated sequences within selection (overlaps included)".into());
+    let sample = &data[..data.len().min(65536)];
+    if sample.len() < data.len() {
+        lines.push("Sample limited to first 65536 bytes".into());
+    }
+    for width in [2, 4, 8, 16] {
+        let mut counts = HashMap::new();
+        for (offset, chunk) in sample.windows(width).enumerate() {
+            let entry = counts.entry(chunk).or_insert((0usize, offset));
+            entry.0 += 1;
+        }
+        let mut repeats: Vec<_> = counts
+            .into_iter()
+            .filter(|(_, (count, _))| *count > 1)
+            .collect();
+        repeats.sort_unstable_by_key(|(_, (count, offset))| (std::cmp::Reverse(*count), *offset));
+        for (chunk, (count, offset)) in repeats.into_iter().take(4) {
+            lines.push(format!("+{offset:04x}  x{count}  {chunk:02x?}"));
+        }
+    }
+    lines
+}
+
 pub fn interpret(data: &[u8]) -> Vec<String> {
     let mut lines = Vec::new();
     let Some(&byte) = data.first() else {
