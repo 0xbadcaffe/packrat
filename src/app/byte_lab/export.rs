@@ -36,7 +36,7 @@ impl App {
             .collect();
         let evidence = serde_json::json!({
             "format": "packrat-range-v1", "frame": lab.frame,
-            "capture_id": self.saved_packet_capture(lab.frame).or(self.capture_id.as_deref()),
+            "capture_id": lab.scope,
             "frame_sha256": crate::model::project::packet_bytes_sha256(&lab.packet),
             "start": selected.start, "end_exclusive": selected.end,
             "selection_sha256": format!("{:x}", Sha256::digest(&lab.data)),

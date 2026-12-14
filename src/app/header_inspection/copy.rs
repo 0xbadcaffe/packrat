@@ -14,12 +14,13 @@ impl App {
         if byte_mode && !raw {
             return packet.bytes.get(at).map(|b| format!("{b:02x}"));
         }
+        let selection = self.selected_bytes().filter(|r| r.len() > 1);
         let rows = self.visible_packet_header_fields();
-        let field = rows.get(self.field_position())?;
-        if field.path.starts_with("layer.") {
-            return None;
-        }
+        let field = rows
+            .get(self.field_position())
+            .filter(|f| !f.path.starts_with("layer."));
         if !raw {
+            let field = field?;
             let mut value = String::new();
             for c in field.value.chars() {
                 if c.is_control() {
@@ -30,9 +31,10 @@ impl App {
             }
             return Some(value);
         }
-        let bytes = if let Some(range) = self.selected_bytes().filter(|r| r.len() > 1) {
+        let bytes = if let Some(range) = selection {
             packet.bytes.get(range)?
         } else {
+            let field = field?;
             let bytes = field.raw_bytes(packet)?;
             if bytes.is_empty() || (byte_mode && at.checked_sub(field.offset?)? >= bytes.len()) {
                 return None;

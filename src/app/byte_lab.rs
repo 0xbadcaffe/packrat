@@ -10,6 +10,7 @@ pub(crate) struct Lab {
     pub input: Option<String>,
     pub editing: char,
     pub frame: u64,
+    pub scope: Option<String>,
     pub range: std::ops::Range<usize>,
     pub data: Vec<u8>,
     pub bit: Option<usize>,
@@ -55,6 +56,14 @@ impl App {
             input: None,
             editing: ' ',
             frame: packet.no,
+            scope: self
+                .saved_packet_capture(packet.no)
+                .or_else(|| {
+                    (packet.no > self.restored_project_max_frame)
+                        .then_some(self.capture_id.as_deref())
+                        .flatten()
+                })
+                .map(str::to_owned),
             range,
             lines: interpret(&data),
             data,

@@ -237,9 +237,8 @@ pub fn filter_expression(field: &PacketField) -> Option<String> {
         "ip.src" | "ip.dst" | "ipv6.src" | "ipv6.dst" => Some(format!("{} == \"{}\"", field.path, field.value)),
         "proto" => Some(field.value.to_lowercase()),
         "frame.len" | "frame.number" | "ip.ttl" | "vlan.id" | "vlan.pcp" | "vlan.dei"
-        | "tcp.seq" | "tcp.ack" | "tcp.srcport" | "tcp.dstport" | "udp.srcport" | "udp.dstport" => {
-            Some(format!("{} == {}", field.path, field.value))
-        }
+        | "tcp.seq" | "tcp.ack" | "tcp.srcport" | "tcp.dstport" | "udp.srcport" | "udp.dstport"
+            => Some(format!("{} == {}", field.path, field.value)),
         _ if field.offset.is_some() && !field.value.contains(['"', '\\']) => Some(format!("wire.{} == \"{}\"", field.path, field.value)),
         _ => None,
     }

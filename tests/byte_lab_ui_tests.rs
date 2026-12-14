@@ -97,11 +97,27 @@ fn export_only_contains_selected_bytes_and_matching_notes() {
     let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&output).unwrap()).unwrap();
     assert_eq!(json["bytes"], serde_json::json!([0]));
     assert_eq!(json["start"], 38);
+    assert!(json["capture_id"].is_null());
     assert_eq!(json["end_exclusive"], 39);
     assert_eq!(json["fields"][0]["path"], "tcp.seq");
     assert_eq!(json["annotations"].as_array().unwrap().len(), 1);
     assert_eq!(json["selection_sha256"].as_str().unwrap().len(), 64);
     assert_ne!(output, app.export_byte_selection(dir.path()).unwrap());
+}
+
+#[test]
+fn raw_selection_does_not_require_a_decoded_field() {
+    let mut app = App::new_for_test();
+    let mut packet = pkt(1);
+    packet.bytes = vec![0xab, 0x12];
+    packet.length = 2;
+    app.inject_packet(packet);
+    press(&mut app, KeyCode::BackTab);
+    event::handle(
+        &mut app,
+        Event::Key(KeyEvent::new(KeyCode::Right, KeyModifiers::SHIFT)),
+    );
+    assert_eq!(app.inspection_copy_text(true).as_deref(), Some("ab 12"));
 }
 
 #[test]

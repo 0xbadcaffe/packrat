@@ -210,7 +210,11 @@ fn draw_bytes(
     } else {
         " Hex / ASCII ".into()
     };
-    let block = pane(title, focused);
+    let block = if focused {
+        pane(title, true).title_bottom(" Shift+arrows select  b analyze ")
+    } else {
+        pane(title, false)
+    };
     let inner = block.inner(area);
     f.render_widget(block, area);
     let bytes = &packet.bytes;
