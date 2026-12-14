@@ -26,19 +26,24 @@ pub(super) fn draw(f: &mut Frame, lab: &Lab) {
     f.render_widget(Clear, popup);
     f.render_widget(block, popup);
     let [menu, body] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(inner);
-    let actions = "i interpret   b bits   e entropy   r repeats   h hypotheses";
+    let actions = "i interpret  b bits  e entropy  r repeats  h hypotheses\na annotate  n notes  k toggle watch  w watches";
     f.render_widget(
         Paragraph::new(actions)
             .wrap(Wrap { trim: true })
             .style(Style::default().fg(C_YELLOW())),
         menu,
     );
+    if let Some(input) = &lab.input {
+        let prompt = format!("{}\n{input}_", lab.lines.first().map_or("", String::as_str));
+        f.render_widget(Paragraph::new(prompt).wrap(Wrap { trim: false }), body);
+        return;
+    }
     let lines = lab
         .lines
         .iter()
         .skip(lab.scroll)
         .take(body.height as usize)
-        .map(|s| Line::raw(s.as_str()))
+        .map(|s| Line::raw(s.replace(char::is_control, " ")))
         .collect::<Vec<_>>();
     f.render_widget(
         Paragraph::new(lines)

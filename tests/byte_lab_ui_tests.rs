@@ -1,0 +1,100 @@
+#![cfg(feature = "terminal-ui")]
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use packrat_tui::{app::App, event, net::packet::Packet, ui};
+use ratatui::{Terminal, backend::TestBackend};
+
+fn pkt(no: u64) -> Packet {
+    let mut bytes = vec![0; 54];
+    bytes[12..14].copy_from_slice(&[8, 0]);
+    bytes[14] = 0x45;
+    bytes[17] = 40;
+    bytes[23] = 6;
+    bytes[41] = no as u8;
+    bytes[46] = 0x50;
+    Packet {
+        no,
+        capture: None,
+        timestamp: 0.,
+        src: "192.0.2.1".into(),
+        dst: "192.0.2.2".into(),
+        protocol: "TCP".into(),
+        info: String::new(),
+        length: bytes.len() as u16,
+        src_port: Some(12345),
+        dst_port: Some(443),
+        vlan_id: None,
+        outer_vlan_id: None,
+        vlan_dei: None,
+        vlan_pcp: None,
+        bytes,
+    }
+}
+
+fn press(app: &mut App, code: KeyCode) {
+    assert!(!event::handle(
+        app,
+        Event::Key(KeyEvent::new(code, KeyModifiers::NONE))
+    ));
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        press(app, KeyCode::Char(c));
+    }
+}
+
+fn screen(app: &App) -> String {
+    let mut terminal = Terminal::new(TestBackend::new(100, 26)).unwrap();
+    terminal.draw(|frame| ui::draw(frame, app)).unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect()
+}
+
+fn setup() -> App {
+    let mut app = App::new_for_test();
+    app.inject_packet(pkt(1));
+    app.inject_packet(pkt(2));
+    app.selected = Some(0);
+    type_text(&mut app, "m");
+    press(&mut app, KeyCode::Down);
+    type_text(&mut app, "m");
+    press(&mut app, KeyCode::Tab);
+    type_text(&mut app, "/tcp.seq");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    type_text(&mut app, "b");
+    app
+}
+
+#[test]
+fn range_note_is_tied_to_frame_bytes_and_project_notebook() {
+    let mut app = setup();
+    type_text(&mut app, "aSequence: request");
+    press(&mut app, KeyCode::Enter);
+    assert!(screen(&app).contains("bytes:38..39 Sequence: request"));
+    assert!(
+        app.notebook.all()[0]
+            .tags
+            .iter()
+            .any(|t| t.starts_with("sha256:"))
+    );
+    assert!(app.project_dirty);
+}
+
+#[test]
+fn watches_show_the_same_field_across_pinned_packets() {
+    let mut app = setup();
+    type_text(&mut app, "k");
+    let s = screen(&app);
+    assert!(
+        s.contains("#1 tcp.seq = 1") && s.contains("#2 tcp.seq = 2"),
+        "{s}"
+    );
+    type_text(&mut app, "k");
+    assert!(screen(&app).contains("No fields bookmarked"));
+}

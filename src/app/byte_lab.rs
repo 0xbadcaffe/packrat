@@ -1,8 +1,12 @@
 use super::*;
 use crate::analysis::byte_lab::{bit_lines, interpret};
 use crossterm::event::KeyCode;
+mod notes;
 
 pub(crate) struct Lab {
+    pub packet: Packet,
+    pub input: Option<String>,
+    pub editing: char,
     pub frame: u64,
     pub range: std::ops::Range<usize>,
     pub data: Vec<u8>,
@@ -45,6 +49,9 @@ impl App {
         };
         let data = packet.bytes[range.clone()].to_vec();
         self.byte_lab = Some(Lab {
+            packet: packet.clone(),
+            input: None,
+            editing: ' ',
             frame: packet.no,
             range,
             lines: interpret(&data),
@@ -59,7 +66,31 @@ impl App {
         let Some(mut lab) = self.byte_lab.take() else {
             return;
         };
+        if let Some(input) = &mut lab.input {
+            match code {
+                KeyCode::Esc => lab.input = None,
+                KeyCode::Enter => {
+                    let text = lab.input.take().unwrap_or_default();
+                    self.save_lab_note(&mut lab, text.trim());
+                }
+                KeyCode::Backspace => {
+                    input.pop();
+                }
+                KeyCode::Char(c) if !c.is_control() && input.len() < 240 => input.push(c),
+                _ => {}
+            }
+            self.byte_lab = Some(lab);
+            return;
+        }
         match code {
+            KeyCode::Char('a') => {
+                lab.editing = 'a';
+                lab.input = Some(String::new());
+                lab.show("Annotate", vec!["Name: note".into()]);
+            }
+            KeyCode::Char('n') => self.lab_notes(&mut lab),
+            KeyCode::Char('k') => self.bookmark(&mut lab),
+            KeyCode::Char('w') => self.show_watches(&mut lab),
             KeyCode::Esc | KeyCode::Char('q') => return,
             KeyCode::Char('i') => lab.show("Interpret", interpret(&lab.data)),
             KeyCode::Char('h') => {
