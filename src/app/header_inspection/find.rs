@@ -173,6 +173,7 @@ impl App {
             if offset.is_some() {
                 self.sync_byte_field();
             }
+            self.byte_anchor = offset.map(|hit| (self.active_tab, no, hit.end - 1));
             self.set_status(format!("Frame #{no}"));
             return;
         }

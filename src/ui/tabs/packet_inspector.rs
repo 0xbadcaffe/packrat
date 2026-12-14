@@ -194,7 +194,15 @@ fn draw_bytes(
     focused: bool,
     area: Rect,
 ) {
-    let title = if focused {
+    let selection = app.selected_bytes().filter(|range| range.len() > 1);
+    let title = if let Some(range) = &selection {
+        format!(
+            " Bytes 0x{:04x}..0x{:04x} ({} B) ",
+            range.start,
+            range.end - 1,
+            range.len()
+        )
+    } else if focused {
         format!(
             " Hex / ASCII  {} ",
             field.map_or("undecoded", |f| f.path.as_str())
@@ -217,10 +225,12 @@ fn draw_bytes(
     if focused {
         app.byte_row_width.set(stride);
     }
-    let selected_range = field.and_then(|field| {
-        let offset = field.offset?;
-        let end = offset.checked_add(field.length?)?.min(bytes.len());
-        (offset < end).then_some(offset..end)
+    let selected_range = selection.or_else(|| {
+        field.and_then(|field| {
+            let offset = field.offset?;
+            let end = offset.checked_add(field.length?)?.min(bytes.len());
+            (offset < end).then_some(offset..end)
+        })
     });
     let cursor = if !focused {
         selected_range

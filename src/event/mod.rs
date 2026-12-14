@@ -172,6 +172,18 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
     if !in_text_mode && !app.picking_iface && matches!(app.active_tab, Tab::Packets | Tab::Investigate) {
+        if app.inspecting_bytes() && key.modifiers.contains(KeyModifiers::SHIFT)
+            && matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
+                | KeyCode::Home | KeyCode::End | KeyCode::PageDown | KeyCode::PageUp)
+        {
+            let anchor = app.inspected_packet().map(|pkt| {
+                app.byte_anchor.filter(|&(tab,no,_)| tab == app.active_tab && no == pkt.no)
+                    .unwrap_or((app.active_tab, pkt.no, app.byte_position()))
+            });
+            handle_inspector_keys(app, PacketPane::Bytes, key.code);
+            app.byte_anchor = anchor;
+            return false;
+        }
         match key.code {
             KeyCode::Char('g' | 'f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 app.packet_find.open = true;

@@ -133,6 +133,7 @@ pub struct App {
     packet_preview: PacketPreview,
     collapsed_layers: std::collections::HashSet<String>,
     pub(crate) packet_find: header_inspection::PacketFind,
+    pub(crate) byte_anchor: Option<(Tab, u64, usize)>,
     pub(crate) byte_row_width: std::cell::Cell<usize>,
     pub recording: bool,
     restoring_project: bool,

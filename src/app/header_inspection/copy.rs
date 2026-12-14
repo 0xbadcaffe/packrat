@@ -30,10 +30,15 @@ impl App {
             }
             return Some(value);
         }
-        let bytes = field.raw_bytes(packet)?;
-        if bytes.is_empty() || (byte_mode && at.checked_sub(field.offset?)? >= bytes.len()) {
-            return None;
-        }
+        let bytes = if let Some(range) = self.selected_bytes().filter(|r| r.len() > 1) {
+            packet.bytes.get(range)?
+        } else {
+            let bytes = field.raw_bytes(packet)?;
+            if bytes.is_empty() || (byte_mode && at.checked_sub(field.offset?)? >= bytes.len()) {
+                return None;
+            }
+            bytes
+        };
         let mut text = String::with_capacity(bytes.len() * 3);
         use std::fmt::Write as _;
         for byte in bytes {

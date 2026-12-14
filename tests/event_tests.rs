@@ -23,6 +23,8 @@ use rstest::rstest;
 mod critical;
 #[path = "event/inspection.rs"]
 mod inspection;
+#[path = "event/byte_lab.rs"]
+mod byte_lab;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

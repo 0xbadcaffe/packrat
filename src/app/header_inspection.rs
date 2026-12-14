@@ -1,6 +1,6 @@
 use super::*;
-mod find;
 mod copy;
+mod find;
 mod tree;
 pub(crate) use find::PacketFind;
 
@@ -26,7 +26,7 @@ impl App {
         self.active_tab == Tab::Packets
     }
 
-    fn inspected_packet(&self) -> Option<&Packet> {
+    pub(crate) fn inspected_packet(&self) -> Option<&Packet> {
         if self.is_packet_preview() {
             self.selected_packet()
         } else {
@@ -83,6 +83,7 @@ impl App {
     }
 
     pub fn reset_packet_preview(&mut self) {
+        self.byte_anchor = None;
         self.packet_find = Default::default();
         self.packet_preview = PacketPreview::default();
         self.packet_pane = PacketPane::List;
@@ -98,6 +99,7 @@ impl App {
     }
 
     fn set_byte_position(&mut self, position: usize) {
+        self.byte_anchor = None;
         let last = self
             .inspected_packet()
             .map_or(0, |packet| packet.bytes.len().saturating_sub(1));
@@ -318,8 +320,32 @@ impl App {
     }
 
     pub(super) fn reset_header_focus(&mut self) {
+        self.byte_anchor = None;
         self.header_cursor = 0;
         self.byte_cursor = 0;
         self.header_searching = false;
+    }
+}
+
+impl App {
+    pub(crate) fn inspecting_bytes(&self) -> bool {
+        (self.active_tab == Tab::Packets && self.packet_pane == PacketPane::Bytes)
+            || (self.active_tab == Tab::Investigate
+                && self.investigation_view == InvestigationView::Bytes)
+    }
+
+    pub fn selected_bytes(&self) -> Option<std::ops::Range<usize>> {
+        let pkt = self.inspected_packet()?;
+        let cursor = self.byte_position();
+        if !self.inspecting_bytes() || cursor >= pkt.bytes.len() {
+            return None;
+        }
+        let anchor = self
+            .byte_anchor
+            .filter(|&(tab, no, start)| {
+                tab == self.active_tab && no == pkt.no && start < pkt.bytes.len()
+            })
+            .map_or(cursor, |(_, _, start)| start);
+        Some(anchor.min(cursor)..anchor.max(cursor) + 1)
     }
 }
