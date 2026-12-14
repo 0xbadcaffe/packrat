@@ -1,5 +1,25 @@
 use super::PacketField;
 
+pub(crate) fn tcp_number(packet: &super::Packet, ack: bool) -> Option<u32> {
+    if packet
+        .capture
+        .as_ref()
+        .is_some_and(|meta| meta.link_type != 1)
+    {
+        return None;
+    }
+    let bytes = &packet.bytes;
+    let transport = super::transport_layout(
+        bytes,
+        super::ethernet_layout(bytes)?,
+        super::truncated_wire_end(packet),
+    )?;
+    if transport.protocol != 6 {
+        return None;
+    }
+    super::read_u32(bytes, transport.offset + if ack { 8 } else { 4 })
+}
+
 // Offsets here are relative to a validated fixed header. Options may be truncated.
 struct Header<'a> {
     layer: &'static str,

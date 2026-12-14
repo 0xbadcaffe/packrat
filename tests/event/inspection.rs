@@ -55,6 +55,29 @@ fn selected(app: &App) -> String {
 }
 
 #[test]
+fn filter_from_selected_sequence_or_flag_keeps_source_packet() {
+    for query in ["tcp.seq", "tcp.flags.syn"] {
+        let mut app = App::new_for_test();
+        app.inject_packet(tcp_packet(1));
+        let mut other = tcp_packet(2);
+        other.bytes[38..42].copy_from_slice(&17u32.to_be_bytes());
+        other.bytes[47] |= 2;
+        app.inject_packet(other);
+        app.selected = Some(1);
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('/'));
+        for c in query.chars() {
+            press(&mut app, KeyCode::Char(c));
+        }
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char('f'));
+        assert_eq!(app.active_tab, Tab::Packets);
+        assert_eq!(app.filtered.len(), 1, "{}", app.filter.input);
+        assert_eq!(app.selected_packet().unwrap().no, 2);
+    }
+}
+
+#[test]
 fn walking_bytes_reveals_the_next_header_in_both_views() {
     for investigate in [false, true] {
         let mut app = App::new_for_test();

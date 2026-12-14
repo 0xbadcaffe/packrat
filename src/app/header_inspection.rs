@@ -1,6 +1,6 @@
 use super::*;
-mod tree;
 mod find;
+mod tree;
 pub(crate) use find::PacketFind;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -236,10 +236,19 @@ impl App {
             self.set_status(format!("No display filter mapping for {}", field.path));
             return;
         };
+        let frame = self.inspected_packet().map(|p| p.no);
         self.filter.input = expr.clone();
         self.filter.flow = None;
         self.filter.active = false;
         self.rebuild_filtered();
+        self.selected = self
+            .filtered
+            .iter()
+            .position(|index| {
+                self.retained_packet_at(*index)
+                    .is_some_and(|packet| Some(packet.no) == frame)
+            })
+            .or_else(|| (!self.filtered.is_empty()).then_some(0));
         self.packet_pane = PacketPane::List;
         self.navigate_to(Tab::Packets);
         self.set_status(format!("Filter applied: {expr}"));

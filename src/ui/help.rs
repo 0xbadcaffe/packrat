@@ -50,6 +50,7 @@ pub fn draw(f: &mut Frame, app: &App) {
             ("F7 / F8", "Previous / next packet without leaving the current pane"),
             ("Ctrl+G / Ctrl+F", "Frame number / find text or hex:01 02 in current list or tray"),
             ("F4 / F5", "Previous / next byte match, wrapping at the end"),
+            ("f", "Filter traffic by the selected field"),
             ("← / →", "Collapse or expand a protocol; return to parent or jump to bytes"),
             ("m",     "Pin selected packet and continue browsing; pinned rows show *"),
             ("v",     "Open or return to the investigation tray"),

@@ -86,9 +86,13 @@ pub(super) fn cmp_num(a: f64, op: &CmpOp, b: f64) -> bool {
 }
 
 pub(super) fn get_field_str<'a>(pkt: &'a Packet, field: &str) -> String {
+    if let Some(path) = field.strip_prefix("wire.") {
+        return crate::analysis::packet_fields::extract_fields(pkt).into_iter()
+            .find(|f| f.path == path && f.offset.is_some()).map(|f| f.value).unwrap_or_default();
+    }
     match field {
-        "ip.src" | "ip.addr" => pkt.src.clone(),
-        "ip.dst" => pkt.dst.clone(),
+        "ip.src" | "ip.addr" | "ipv6.src" => pkt.src.clone(),
+        "ip.dst" | "ipv6.dst" => pkt.dst.clone(),
         "tcp.srcport" | "udp.srcport" => pkt.src_port.map(|p| p.to_string()).unwrap_or_default(),
         "tcp.dstport" | "udp.dstport" | "tcp.port" | "udp.port" => {
             pkt.dst_port.map(|p| p.to_string()).unwrap_or_default()
@@ -106,7 +110,8 @@ pub(super) fn get_field_str<'a>(pkt: &'a Packet, field: &str) -> String {
 
 pub(super) fn get_field_num(pkt: &Packet, field: &str) -> Option<f64> {
     match field {
-        "frame.len" | "frame.length" => Some(pkt.length as f64),
+        "frame.len" | "frame.length" => Some(pkt.capture.as_ref().map_or(u32::from(pkt.length), |c| c.wire_length) as f64),
+        "tcp.seq" | "tcp.ack" => crate::analysis::packet_fields::tcp_number(pkt, field == "tcp.ack").map(f64::from),
         "tcp.srcport" | "udp.srcport" => pkt.src_port.map(|p| p as f64),
         "tcp.dstport" | "udp.dstport" | "tcp.port" | "udp.port" => pkt.dst_port.map(|p| p as f64),
         "ip.ttl" => crate::net::parser::ipv4_ttl(pkt).map(f64::from),

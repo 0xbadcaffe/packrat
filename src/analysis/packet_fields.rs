@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 
 use crate::net::packet::Packet;
 mod headers;
+pub(crate) use headers::tcp_number;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldProvenance {
@@ -234,12 +235,11 @@ pub fn filter_expression(field: &PacketField) -> Option<String> {
     match field.path.as_str() {
         "ip.src" | "ip.dst" | "ipv6.src" | "ipv6.dst" => Some(format!("{} == \"{}\"", field.path, field.value)),
         "proto" => Some(field.value.to_lowercase()),
-        "frame.len" | "frame.number" | "ip.ttl" | "vlan.id" | "vlan.pcp" | "vlan.dei" => {
+        "frame.len" | "frame.number" | "ip.ttl" | "vlan.id" | "vlan.pcp" | "vlan.dei"
+        | "tcp.seq" | "tcp.ack" | "tcp.srcport" | "tcp.dstport" | "udp.srcport" | "udp.dstport" => {
             Some(format!("{} == {}", field.path, field.value))
         }
-        "tcp.srcport" | "tcp.dstport" | "udp.srcport" | "udp.dstport" => {
-            Some(format!("{} == {}", field.path, field.value))
-        }
+        _ if field.offset.is_some() && !field.value.contains(['"', '\\']) => Some(format!("wire.{} == \"{}\"", field.path, field.value)),
         _ => None,
     }
 }
