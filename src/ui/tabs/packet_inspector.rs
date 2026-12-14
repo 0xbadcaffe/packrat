@@ -22,7 +22,17 @@ pub(super) fn draw(
 ) {
     let fields = app.visible_packet_header_fields();
     let field_position = app.field_position().min(fields.len().saturating_sub(1));
-    let selected = fields.get(field_position);
+    let selected = fields.get(field_position).filter(|field| {
+        focus != PacketPane::Bytes
+            || field.offset.zip(field.length).is_some_and(|(start, len)| {
+                (start..start.saturating_add(len)).contains(&app.byte_position())
+            })
+    });
+    let field_position = if selected.is_none() {
+        usize::MAX
+    } else {
+        field_position
+    };
     if area.width >= 78 {
         let [left, right] =
             Layout::horizontal([Constraint::Percentage(45), Constraint::Min(0)]).areas(area);
@@ -92,6 +102,8 @@ fn draw_fields(
             app.field_query(),
             if app.field_search_active() { "_" } else { "" }
         )
+    } else if selected == usize::MAX {
+        " Fields ".into()
     } else if fields.is_empty() {
         " Fields ".into()
     } else {
@@ -101,7 +113,12 @@ fn draw_fields(
     let inner = block.inner(area);
     f.render_widget(block, area);
     let Some(field) = fields.get(selected) else {
-        f.render_widget(Paragraph::new("No matching fields"), inner);
+        let message = if fields.is_empty() {
+            "No matching fields"
+        } else {
+            "Undecoded byte"
+        };
+        f.render_widget(Paragraph::new(message), inner);
         return;
     };
 
@@ -177,7 +194,15 @@ fn draw_bytes(
     focused: bool,
     area: Rect,
 ) {
-    let block = pane(" Hex / ASCII  ↑↓←→ ".into(), focused);
+    let title = if focused {
+        format!(
+            " Hex / ASCII  {} ",
+            field.map_or("undecoded", |f| f.path.as_str())
+        )
+    } else {
+        " Hex / ASCII ".into()
+    };
+    let block = pane(title, focused);
     let inner = block.inner(area);
     f.render_widget(block, area);
     let bytes = &packet.bytes;

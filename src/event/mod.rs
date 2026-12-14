@@ -169,11 +169,15 @@ pub fn handle(app: &mut App, event: Event) -> bool {
             KeyCode::Tab | KeyCode::BackTab => {
                 let reverse = key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT);
                 if app.active_tab == Tab::Packets {
+                    let from = app.packet_pane;
                     app.packet_pane = match (app.packet_pane, reverse) {
                         (PacketPane::List, false) | (PacketPane::Bytes, true) => PacketPane::Fields,
                         (PacketPane::Fields, false) | (PacketPane::List, true) => PacketPane::Bytes,
                         _ => PacketPane::List,
                     };
+                    if from == PacketPane::Fields && app.packet_pane == PacketPane::Bytes {
+                        app.focus_field_bytes();
+                    }
                 } else {
                     handle_investigate(app, KeyEvent::new(KeyCode::F(3), KeyModifiers::NONE));
                 }

@@ -14,6 +14,7 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
     };
     if key.code == KeyCode::F(3) {
         app.investigation_view = if pane == PacketPane::Fields {
+            app.focus_field_bytes();
             InvestigationView::Bytes
         } else {
             InvestigationView::Decode
@@ -69,7 +70,10 @@ pub(super) fn handle_packet_preview(app: &mut App, key: KeyEvent) -> bool {
         KeyCode::F(3) => {
             app.packet_pane = match app.packet_pane {
                 PacketPane::List => PacketPane::Fields,
-                PacketPane::Fields => PacketPane::Bytes,
+                PacketPane::Fields => {
+                    app.focus_field_bytes();
+                    PacketPane::Bytes
+                }
                 PacketPane::Bytes => PacketPane::List,
             };
         }
@@ -123,6 +127,9 @@ fn handle_inspector_keys(app: &mut App, pane: PacketPane, code: KeyCode) -> bool
         (PacketPane::Bytes, KeyCode::PageDown) => app.move_byte_rows(true, 8),
         (PacketPane::Bytes, KeyCode::Char('c')) => {}
         _ => return false,
+    }
+    if pane == PacketPane::Bytes {
+        app.sync_byte_field();
     }
     true
 }

@@ -1,6 +1,40 @@
 use super::*;
 
 impl App {
+    pub fn sync_byte_field(&mut self) {
+        let at = self.byte_position();
+        let covers = |field: &PacketField| {
+            field
+                .offset
+                .zip(field.length)
+                .is_some_and(|(start, len)| at >= start && at - start < len)
+        };
+        let fields = self.packet_header_fields();
+        let Some(field) = fields.iter().filter(|f| covers(f)).min_by_key(|f| f.length) else {
+            return;
+        };
+        self.collapsed_layers.remove(&field.layer);
+        let matches = |f: &PacketField| f.path == field.path && f.offset == field.offset;
+        let mut index = self.visible_packet_header_fields().iter().position(matches);
+        if index.is_none() && !self.field_query().is_empty() {
+            self.clear_header_search();
+            index = self.visible_packet_header_fields().iter().position(matches);
+        }
+        if let Some(index) = index {
+            self.set_field_position(index);
+        }
+    }
+
+    pub fn focus_field_bytes(&mut self) {
+        if let Some(offset) = self
+            .visible_packet_header_fields()
+            .get(self.field_position())
+            .and_then(|f| f.offset)
+        {
+            self.set_byte_position(offset);
+        }
+    }
+
     pub fn layer_collapsed(&self, name: &str) -> bool {
         self.collapsed_layers.contains(name)
     }
