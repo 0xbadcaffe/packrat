@@ -60,6 +60,7 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         _ => false,
     };
     let in_text_mode = editing_tab
+        || app.packet_find.open
         || app.filter.active
         || app.pcap_import_editing
         || app.search_open
@@ -160,8 +161,28 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
+    if app.packet_find.open {
+        match key.code {
+            KeyCode::Esc => app.packet_find.open = false,
+            KeyCode::Backspace => { app.packet_find.input.pop(); }
+            KeyCode::Enter => app.find_frame(false, false),
+            KeyCode::Char(c) if app.packet_find.input.len() < 256 => app.packet_find.input.push(c),
+            _ => {}
+        }
+        return false;
+    }
     if !in_text_mode && !app.picking_iface && matches!(app.active_tab, Tab::Packets | Tab::Investigate) {
         match key.code {
+            KeyCode::Char('g' | 'f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                app.packet_find.open = true;
+                app.packet_find.jump = key.code == KeyCode::Char('g');
+                app.packet_find.input.clear();
+                return false;
+            }
+            KeyCode::F(4) | KeyCode::F(5) => {
+                app.find_frame(true, key.code == KeyCode::F(4));
+                return false;
+            }
             KeyCode::F(7) | KeyCode::F(8) => {
                 app.step_inspected_packet(key.code == KeyCode::F(8));
                 return false;

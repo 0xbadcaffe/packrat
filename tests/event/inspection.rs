@@ -5,6 +5,49 @@ fn press(app: &mut App, code: KeyCode) {
     assert!(!event::handle(app, key(code)));
 }
 
+fn find(app: &mut App, shortcut: char, query: &str) {
+    event::handle(app, ctrl(shortcut));
+    for c in query.chars() {
+        press(app, KeyCode::Char(c));
+    }
+    press(app, KeyCode::Enter);
+}
+
+#[test]
+fn find_text_and_hex_wraps_within_current_evidence() {
+    let mut app = App::new_for_test();
+    for n in [11, 22, 33] {
+        app.inject_packet(tcp_payload_packet(n, b"qZqZ"));
+    }
+    find(&mut app, 'g', "11");
+    assert_eq!(app.selected_packet().unwrap().no, 11);
+    find(&mut app, 'f', "qZ");
+    assert_eq!(app.byte_position(), 54);
+    press(&mut app, KeyCode::F(5));
+    assert_eq!(app.byte_position(), 56);
+    press(&mut app, KeyCode::F(5));
+    assert_eq!(app.selected_packet().unwrap().no, 22);
+    press(&mut app, KeyCode::F(4));
+    assert_eq!(app.selected_packet().unwrap().no, 11);
+    assert_eq!(app.byte_position(), 56);
+    press(&mut app, KeyCode::Char('m'));
+    find(&mut app, 'g', "33");
+    press(&mut app, KeyCode::Char('m'));
+    press(&mut app, KeyCode::Char('v'));
+    find(&mut app, 'f', "hex:71:5A");
+    assert_eq!(app.byte_position(), 54);
+    press(&mut app, KeyCode::F(4));
+    assert_eq!(app.worklist.active_packet_no(), Some(11));
+    assert_eq!(app.byte_position(), 56);
+    find(&mut app, 'g', "22");
+    assert_eq!(app.worklist.active_packet_no(), Some(11));
+    press(&mut app, KeyCode::Esc);
+    find(&mut app, 'f', "hex:a");
+    assert!(app.status_msg.as_deref().unwrap().contains("complete hex"));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.active_tab, Tab::Investigate);
+}
+
 fn selected(app: &App) -> String {
     app.visible_packet_header_fields()[app.field_position()]
         .path

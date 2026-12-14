@@ -9,6 +9,12 @@ use ratatui::{
 use crate::{app::AppView as App, tabs::Tab, ui::theme::*};
 
 pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
+    if app.packet_find.open {
+        let label = if app.packet_find.jump { "Go to frame" } else { "Find text or hex:01 02" };
+        let prompt = format!(" {label} > {}_", app.packet_find.input);
+        f.render_widget(Paragraph::new(prompt).style(Style::default().fg(C_CYAN()).bg(C_BG2())), area);
+        return;
+    }
     if app.filter.flow.is_some() {
         let clear = if app.active_tab == Tab::Packets { "  [Esc] clear" } else { "" };
         let label = format!(" Filter: Selected flow  |  {} matched{clear} ", app.filtered.len());

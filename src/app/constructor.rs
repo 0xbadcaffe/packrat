@@ -87,6 +87,7 @@ impl App {
             packet_pane: PacketPane::List,
             packet_preview: PacketPreview::default(),
             collapsed_layers: Default::default(),
+            packet_find: Default::default(),
             byte_row_width: std::cell::Cell::new(16),
             recording: false,
             restoring_project: false,

@@ -1,5 +1,7 @@
 use super::*;
 mod tree;
+mod find;
+pub(crate) use find::PacketFind;
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum PacketPane {
@@ -80,6 +82,7 @@ impl App {
     }
 
     pub fn reset_packet_preview(&mut self) {
+        self.packet_find = Default::default();
         self.packet_preview = PacketPreview::default();
         self.packet_pane = PacketPane::List;
     }
