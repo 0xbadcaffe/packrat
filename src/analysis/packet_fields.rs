@@ -165,7 +165,6 @@ pub fn extract_fields(packet: &Packet) -> Vec<PacketField> {
         fields.push(PacketField::new("Ethernet", "eth.dst", "Destination MAC", mac(bytes, 0), Some(0), Some(6)));
         fields.push(PacketField::new("Ethernet", "eth.src", "Source MAC", mac(bytes, 6), Some(6), Some(6)));
         fields.push(PacketField::new("Ethernet", "eth.type", "EtherType", format!("0x{:04x}", eth.ether_type), Some(eth.ether_type_offset), Some(2)));
-
         add_vlan_fields(packet, bytes, eth.vlan_tags, &mut fields);
 
         match eth.ether_type {
@@ -181,10 +180,13 @@ pub fn extract_fields(packet: &Packet) -> Vec<PacketField> {
                 17 => add_udp_fields(bytes, transport.offset, &mut fields),
                 _ => {}
             }
-            if transport.protocol == 6 {
-                add_tls_fields(&bytes[..transport.end], transport.payload_offset, &mut fields);
-            } else if transport.protocol == 17 {
-                add_dtls_fields(&bytes[..transport.end], transport.payload_offset, &mut fields);
+            match transport.protocol {
+                6 => add_tls_fields(&bytes[..transport.end], transport.payload_offset, &mut fields),
+                17 => add_dtls_fields(&bytes[..transport.end], transport.payload_offset, &mut fields),
+                _ => {}
+            }
+            if let Some(len) = transport.end.checked_sub(transport.payload_offset).filter(|len| *len > 0) {
+                fields.push(PacketField::new("Payload", "payload.data", "Captured Payload", format!("{len} bytes"), Some(transport.payload_offset), Some(len)));
             }
         }
     } else {

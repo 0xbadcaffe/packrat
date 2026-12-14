@@ -33,6 +33,18 @@ fn field_provenance_references_exact_captured_sequence_bytes() {
 }
 
 #[test]
+fn payload_range_excludes_bytes_beyond_the_declared_ip_length() {
+    let mut bytes = ethernet_ipv4_tcp(123, 456);
+    bytes[16..18].copy_from_slice(&43u16.to_be_bytes());
+    bytes.extend_from_slice(b"abcPAD");
+    let pkt = packet(bytes, "TCP");
+    let fields = extract_fields(&pkt);
+    let payload = fields.iter().find(|field| field.path == "payload.data").unwrap();
+    assert_eq!(payload.offset, Some(54));
+    assert_eq!(payload.raw_bytes(&pkt), Some(&b"abc"[..]));
+}
+
+#[test]
 fn fragments_and_padding_do_not_become_transport_or_tls_fields() {
     let mut bytes = ethernet_ipv4_tcp(123, 456);
     bytes[20..22].copy_from_slice(&1u16.to_be_bytes());
