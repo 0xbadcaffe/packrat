@@ -1,6 +1,7 @@
 use super::*;
 use crate::analysis::byte_lab::{bit_lines, interpret};
 use crossterm::event::KeyCode;
+mod export;
 mod layout;
 mod notes;
 
@@ -91,6 +92,13 @@ impl App {
             return;
         }
         match code {
+            KeyCode::Char('x') => {
+                let message = self
+                    .write_range(&lab, std::path::Path::new("."))
+                    .map(|path| format!("Saved {}", path.display()))
+                    .unwrap_or_else(|e| e.to_string());
+                lab.show("Evidence export", vec![message]);
+            }
             KeyCode::Char('l') => {
                 lab.editing = 'l';
                 lab.input = Some(String::new());
