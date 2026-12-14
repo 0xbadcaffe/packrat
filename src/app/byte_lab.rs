@@ -62,6 +62,23 @@ impl App {
         match code {
             KeyCode::Esc | KeyCode::Char('q') => return,
             KeyCode::Char('i') => lab.show("Interpret", interpret(&lab.data)),
+            KeyCode::Char('h') => {
+                let mut frames = self.worklist.packet_nos();
+                frames.sort_unstable();
+                let samples: Vec<_> = frames
+                    .into_iter()
+                    .filter_map(|no| {
+                        let packet = self.worklist.retained_packet(no)?;
+                        let range = packet_fields::payload_range(packet)?;
+                        (!range.is_empty()).then(|| &packet.bytes[range])
+                    })
+                    .take(64)
+                    .collect();
+                lab.show(
+                    "Hypotheses | first 128 common bytes",
+                    crate::analysis::byte_lab::hypotheses(&samples),
+                );
+            }
             KeyCode::Char('e') => {
                 lab.show("Entropy", crate::analysis::byte_lab::entropy(&lab.data))
             }

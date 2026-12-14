@@ -26,7 +26,7 @@ pub(super) fn draw(f: &mut Frame, lab: &Lab) {
     f.render_widget(Clear, popup);
     f.render_widget(block, popup);
     let [menu, body] = Layout::vertical([Constraint::Length(3), Constraint::Min(0)]).areas(inner);
-    let actions = "i interpret   b bits   e entropy   r repeats";
+    let actions = "i interpret   b bits   e entropy   r repeats   h hypotheses";
     f.render_widget(
         Paragraph::new(actions)
             .wrap(Wrap { trim: true })

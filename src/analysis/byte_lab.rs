@@ -1,6 +1,70 @@
 //! Read-only interpretations. Never synthesize missing bytes or assume a type.
 use chrono::DateTime;
 
+/// Inspect fixed offsets across a bounded sample of captured transport payloads.
+pub fn hypotheses(samples: &[&[u8]]) -> Vec<String> {
+    let mut lines = vec![format!(
+        "{} pinned payloads, frame order. Candidates only.",
+        samples.len()
+    )];
+    if samples.len() < 3 {
+        lines.push("Pin at least three related TCP or UDP payloads.".into());
+        return lines;
+    }
+    let common = samples.iter().map(|s| s.len()).min().unwrap_or(0).min(128);
+    let mut previous = None;
+    for offset in 0..common {
+        let fixed = samples.iter().all(|s| s[offset] == samples[0][offset]);
+        if previous != Some(fixed) {
+            let kind = if fixed { "constant" } else { "varying" };
+            lines.push(format!("+{offset:04x} possible boundary: {kind} bytes"));
+            previous = Some(fixed);
+        }
+        for width in [1, 2, 4] {
+            if offset + width > common {
+                continue;
+            }
+            for little in [false, true] {
+                if width == 1 && little {
+                    continue;
+                }
+                let read = |packet: &[u8]| {
+                    let mut n = 0u64;
+                    for i in 0..width {
+                        let pos = if little { width - 1 - i } else { i };
+                        n = (n << 8) | u64::from(packet[offset + pos]);
+                    }
+                    n
+                };
+                let label = format!(
+                    "+{offset:04x} u{} {}",
+                    width * 8,
+                    if little { "LE" } else { "BE" }
+                );
+                let sizes_vary = samples.iter().any(|s| s.len() != samples[0].len());
+                if sizes_vary && samples.iter().all(|s| read(s) == s.len() as u64) {
+                    lines.push(format!("{label} possible payload length"));
+                } else if sizes_vary
+                    && samples
+                        .iter()
+                        .all(|s| read(s) == (s.len() - offset - width) as u64)
+                {
+                    lines.push(format!("{label} possible remaining length"));
+                }
+                let step = read(samples[1]).checked_sub(read(samples[0]));
+                if let Some(delta) = step.filter(|&n| n > 0)
+                    && samples
+                        .windows(2)
+                        .all(|pair| read(pair[0]) + delta == read(pair[1]))
+                {
+                    lines.push(format!("{label} possible counter (+{delta})"));
+                }
+            }
+        }
+    }
+    lines
+}
+
 pub fn entropy(data: &[u8]) -> Vec<String> {
     use crate::net::inspector::shannon_entropy;
     let mut lines = vec![format!(
