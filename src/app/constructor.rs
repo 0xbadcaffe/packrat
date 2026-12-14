@@ -98,6 +98,7 @@ impl App {
             show_help: false,
             help_scroll: 0,
             dissectors: crate::dissector::load(),
+            draft_layout: None,
             strings_search_active: false,
             strings_selected: None,
             strings_scroll: 0,

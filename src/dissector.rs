@@ -24,11 +24,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::net::packet::{FieldColor, Packet, TreeSection, make_field};
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]
 pub struct DissectorDef {
     pub name:      String,
     pub transport: String,
@@ -37,7 +37,7 @@ pub struct DissectorDef {
     pub fields:    Vec<FieldDef>,
 }
 
-#[derive(Debug, Deserialize, Clone, PartialEq, Eq)]
+#[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]
 pub struct FieldDef {
     pub offset:  usize,
     pub length:  usize,
@@ -71,7 +71,7 @@ pub fn load() -> Vec<DissectorDef> {
     layouts
 }
 
-fn dissector_dir() -> Option<PathBuf> {
+pub(crate) fn dissector_dir() -> Option<PathBuf> {
     dirs_next::config_dir().map(|d| d.join("packrat").join("dissectors"))
 }
 

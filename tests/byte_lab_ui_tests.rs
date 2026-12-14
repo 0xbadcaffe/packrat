@@ -72,6 +72,27 @@ fn setup() -> App {
 }
 
 #[test]
+fn layout_draft_uses_payload_relative_offsets_and_supports_removal() {
+    let mut app = App::new_for_test();
+    let mut packet = pkt(1);
+    packet.bytes.extend(b"abc");
+    packet.bytes[17] = 43;
+    packet.length = 57;
+    packet.bytes[34..36].copy_from_slice(&12345u16.to_be_bytes());
+    packet.bytes[36..38].copy_from_slice(&443u16.to_be_bytes());
+    app.inject_packet(packet);
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::End);
+    type_text(&mut app, "bl443 ascii tail");
+    press(&mut app, KeyCode::Enter);
+    let s = screen(&app);
+    assert!(s.contains("+2 / 1 B  ascii  tail"), "{s}");
+    type_text(&mut app, "l- tail");
+    press(&mut app, KeyCode::Enter);
+    assert!(!screen(&app).contains("ascii  tail"));
+}
+
+#[test]
 fn range_note_is_tied_to_frame_bytes_and_project_notebook() {
     let mut app = setup();
     type_text(&mut app, "aSequence: request");

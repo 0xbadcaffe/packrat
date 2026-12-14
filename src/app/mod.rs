@@ -144,6 +144,7 @@ pub struct App {
     pub show_help: bool,
     pub help_scroll: u16,
     pub dissectors: Vec<DissectorDef>,
+    pub(crate) draft_layout: Option<DissectorDef>,
     pub strings_search_active: bool,
     pub strings_selected: Option<usize>,
     pub strings_scroll: usize,

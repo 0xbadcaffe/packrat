@@ -1,6 +1,7 @@
 use super::*;
 use crate::analysis::byte_lab::{bit_lines, interpret};
 use crossterm::event::KeyCode;
+mod layout;
 mod notes;
 
 pub(crate) struct Lab {
@@ -71,7 +72,14 @@ impl App {
                 KeyCode::Esc => lab.input = None,
                 KeyCode::Enter => {
                     let text = lab.input.take().unwrap_or_default();
-                    self.save_lab_note(&mut lab, text.trim());
+                    if lab.editing == 'l' {
+                        let result = self
+                            .edit_layout(&lab, text.trim())
+                            .unwrap_or_else(|err| vec![err]);
+                        lab.show("Layout draft", result);
+                    } else {
+                        self.save_lab_note(&mut lab, text.trim());
+                    }
                 }
                 KeyCode::Backspace => {
                     input.pop();
@@ -83,6 +91,18 @@ impl App {
             return;
         }
         match code {
+            KeyCode::Char('l') => {
+                lab.editing = 'l';
+                lab.input = Some(String::new());
+                lab.show(
+                    "Layout | payload-relative",
+                    vec!["port hex|ascii|dec name  /  - name  /  reset".into()],
+                );
+            }
+            KeyCode::Char('s') => {
+                let result = self.save_layout().unwrap_or_else(|err| err);
+                lab.show("Save layout", vec![result]);
+            }
             KeyCode::Char('a') => {
                 lab.editing = 'a';
                 lab.input = Some(String::new());
