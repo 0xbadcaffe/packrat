@@ -2,6 +2,33 @@ use packrat_tui::analysis::packet_fields::{extract_fields, filter_fields};
 use packrat_tui::net::packet::Packet;
 
 #[test]
+fn header_bits_and_options_retain_their_wire_ranges() {
+    let mut bytes = ethernet_ipv4_tcp(42, 0);
+    bytes[15] = 0xab;
+    bytes[20] = 0x40;
+    bytes[46] = 0x60;
+    bytes[16..18].copy_from_slice(&44u16.to_be_bytes());
+    bytes.extend([2, 4, 5, 180]);
+    let pkt = packet(bytes, "TCP");
+    let fields = extract_fields(&pkt);
+    for (path, value) in [("ip.dscp", "42"), ("ip.ecn", "3"), ("ip.flags.df", "1"),
+        ("tcp.flags.ack", "1"), ("tcp.flags.syn", "0"), ("tcp.options", "02 04 05 b4")] {
+        assert_eq!(field(&fields, path), value);
+    }
+    assert!(fields.iter().filter(|f| f.offset.is_some()).all(|f| f.raw_bytes(&pkt).is_some()));
+    let mut bytes = ethernet_header(0x86dd);
+    bytes.extend([0x6a, 0xb1, 0, 1, 0, 8, 44, 64]);
+    bytes.extend([0; 32]);
+    bytes.extend([17, 0, 0, 9, 0, 0, 0, 1]);
+    let fields = extract_fields(&packet(bytes, "IPv6"));
+    assert_eq!(field(&fields, "ipv6.tclass"), "171");
+    assert_eq!(field(&fields, "ipv6.flow"), "65537");
+    assert_eq!(field(&fields, "ipv6.frag.offset"), "1");
+    assert_eq!(field(&fields, "ipv6.frag.more"), "1");
+    assert_eq!(field(&extract_fields(&packet(ethernet_vlan_ipv4_udp(), "UDP")), "vlan.tpid"), "0x8100");
+}
+
+#[test]
 fn production_tree_never_invents_ntp_fields_from_packet_number() {
     let mut pkt = packet(ethernet_ipv4_tcp(123456, 789), "NTP");
     let first = packrat_tui::net::tree::build_tree(&pkt, false);

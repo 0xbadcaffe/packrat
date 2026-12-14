@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 
 use crate::net::packet::Packet;
+mod headers;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldProvenance {
@@ -258,12 +259,7 @@ fn ethernet_layout(bytes: &[u8]) -> Option<EtherLayout> {
         ether_type_offset += 4;
         ether_type = read_u16(bytes, ether_type_offset)?;
     }
-    Some(EtherLayout {
-        ether_type_offset,
-        payload_offset: ether_type_offset + 2,
-        ether_type,
-        vlan_tags,
-    })
+    Some(EtherLayout { ether_type_offset, payload_offset: ether_type_offset + 2, ether_type, vlan_tags })
 }
 
 fn add_vlan_fields(packet: &Packet, bytes: &[u8], vlan_tags: usize, fields: &mut Vec<PacketField>) {
@@ -272,6 +268,7 @@ fn add_vlan_fields(packet: &Packet, bytes: &[u8], vlan_tags: usize, fields: &mut
         let Some(tci) = read_u16(bytes, tci_offset) else { continue; };
         let layer = if tag_index == 0 && vlan_tags > 1 { "Outer VLAN" } else { "VLAN" };
         let prefix = if tag_index == 0 && vlan_tags > 1 { "vlan.outer" } else { "vlan" };
+        fields.push(PacketField::new(layer, &format!("{prefix}.tpid"), "Tag Protocol ID", format!("0x{:04x}", read_u16(bytes, tci_offset - 2).unwrap_or_default()), Some(tci_offset - 2), Some(2)));
         fields.push(PacketField::new(layer, &format!("{prefix}.id"), "VLAN ID", (tci & 0x0fff).to_string(), Some(tci_offset), Some(2)));
         fields.push(PacketField::new(layer, &format!("{prefix}.pcp"), "Priority Code Point", ((tci >> 13) & 0x7).to_string(), Some(tci_offset), Some(1)));
         fields.push(PacketField::new(layer, &format!("{prefix}.dei"), "Drop Eligible", ((tci >> 12) & 0x1).to_string(), Some(tci_offset), Some(1)));
@@ -293,6 +290,7 @@ fn add_ipv4_fields(bytes: &[u8], ip: usize, fields: &mut Vec<PacketField>) {
     }
     let version = bytes[ip] >> 4;
     let ihl = (bytes[ip] & 0x0f) * 4;
+    headers::ipv4(bytes, ip, fields);
     fields.push(PacketField::new("IPv4", "ip.version", "Version", version.to_string(), Some(ip), Some(1)));
     fields.push(PacketField::new("IPv4", "ip.hdr_len", "Header Length", ihl.to_string(), Some(ip), Some(1)));
     if let Some(total_len) = read_u16(bytes, ip + 2) {
@@ -312,6 +310,7 @@ fn add_ipv6_fields(bytes: &[u8], ip: usize, fields: &mut Vec<PacketField>) {
         return;
     }
     fields.push(PacketField::new("IPv6", "ip.version", "Version", (bytes[ip] >> 4).to_string(), Some(ip), Some(1)));
+    headers::ipv6(bytes, ip, fields);
     fields.push(PacketField::new("IPv6", "ipv6.payload_len", "Payload Length", read_u16(bytes, ip + 4).unwrap_or(0).to_string(), Some(ip + 4), Some(2)));
     fields.push(PacketField::new("IPv6", "ipv6.next_header", "Next Header", bytes[ip + 6].to_string(), Some(ip + 6), Some(1)));
     fields.push(PacketField::new("IPv6", "ipv6.hop_limit", "Hop Limit", bytes[ip + 7].to_string(), Some(ip + 7), Some(1)));
@@ -402,6 +401,7 @@ fn add_tcp_fields(bytes: &[u8], tcp: usize, fields: &mut Vec<PacketField>) {
     fields.push(PacketField::new("TCP", "tcp.hdr_len", "Header Length", (((bytes[tcp + 12] >> 4) as usize) * 4).to_string(), Some(tcp + 12), Some(1)));
     fields.push(PacketField::new("TCP", "tcp.flags", "Flags", format!("0x{:02x}", bytes[tcp + 13]), Some(tcp + 13), Some(1)));
     fields.push(PacketField::new("TCP", "tcp.window_size", "Window Size", read_u16(bytes, tcp + 14).unwrap_or(0).to_string(), Some(tcp + 14), Some(2)));
+    headers::tcp(bytes, tcp, fields);
 }
 
 fn add_udp_fields(bytes: &[u8], udp: usize, fields: &mut Vec<PacketField>) {
