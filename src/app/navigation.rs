@@ -224,16 +224,26 @@ impl App {
     }
 
     pub fn open_view_menu(&mut self) {
-        let views = self.active_tab.workspace().views();
-        self.view_menu_cursor = views
-            .iter()
-            .position(|view| *view == self.active_tab)
-            .unwrap_or(0);
+        self.set_view_menu_workspace(self.active_tab.workspace());
         self.view_menu_open = true;
     }
 
+    fn set_view_menu_workspace(&mut self, workspace: Workspace) {
+        self.view_menu_workspace = workspace;
+        self.view_menu_cursor = workspace.views()
+            .iter()
+            .position(|view| *view == self.active_tab)
+            .unwrap_or(0);
+    }
+
+    pub fn cycle_view_menu_workspace(&mut self, forward: bool) {
+        let step = if forward { 1 } else { Workspace::COUNT - 1 };
+        let index = (self.view_menu_workspace.index() + step) % Workspace::COUNT;
+        self.set_view_menu_workspace(Workspace::from_index(index));
+    }
+
     pub fn view_menu_next(&mut self) {
-        let max = self.active_tab.workspace().views().len();
+        let max = self.view_menu_workspace.views().len();
         self.view_menu_cursor = (self.view_menu_cursor + 1).min(max);
     }
 
@@ -242,11 +252,11 @@ impl App {
     }
 
     pub fn view_menu_select_about(&mut self) {
-        self.view_menu_cursor = self.active_tab.workspace().views().len();
+        self.view_menu_cursor = self.view_menu_workspace.views().len();
     }
 
     pub fn activate_view_menu_selection(&mut self) {
-        let views = self.active_tab.workspace().views();
+        let views = self.view_menu_workspace.views();
         if let Some(view) = views.get(self.view_menu_cursor) {
             self.navigate_to(*view);
         } else if self.view_menu_cursor == views.len() {

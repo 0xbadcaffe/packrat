@@ -229,8 +229,9 @@ pub struct App {
     /// Whether the theme picker overlay is shown.
     pub theme_picker_open: bool,
     pub theme_picker_cursor: usize,
-    /// Workspace-local view drawer state.
+    /// Navigation picker state.
     pub view_menu_open: bool,
+    pub view_menu_workspace: Workspace,
     pub view_menu_cursor: usize,
     pub about_open: bool,
     pub worklist: InvestigationTray,

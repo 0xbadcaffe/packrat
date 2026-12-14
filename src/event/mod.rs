@@ -25,6 +25,9 @@ pub fn handle(app: &mut App, event: Event) -> bool {
     let Event::Key(key) = event else {
         return false;
     };
+    if key.modifiers.contains(KeyModifiers::ALT) && matches!(key.code, KeyCode::Char('0'..='9')) {
+        return false;
+    }
 
     if app.alert_overlay_open {
         handle_critical_alert(app, key);
@@ -223,16 +226,6 @@ pub fn handle(app: &mut App, event: Event) -> bool {
 }
 
 fn handle_global_shortcuts(app: &mut App, key: KeyEvent) -> bool {
-    if key.modifiers == KeyModifiers::ALT
-        && let KeyCode::Char(digit @ '1'..='9') = key.code
-    {
-        let index = digit as usize - '1' as usize;
-        if let Some(&view) = app.active_tab.workspace().views().get(index) {
-            app.navigate_to(view);
-        }
-        return true;
-    }
-
     // Open global search palette with '?'
     if key.code == KeyCode::Char('?') {
         app.open_search();

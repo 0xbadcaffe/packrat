@@ -7,7 +7,7 @@ use ratatui::{
 };
 
 use crate::app::AppView as App;
-use crate::tabs::{Tab, Workspace};
+use crate::tabs::Tab;
 use crate::ui::theme::*;
 
 pub mod autopsy_overlay;
@@ -42,7 +42,7 @@ pub fn draw_view(f: &mut Frame, app: &App) {
         .constraints([
             Constraint::Length(1), // titlebar
             Constraint::Length(1), // filter bar
-            Constraint::Length(3), // breadcrumb, navigation row, separator
+            Constraint::Length(2), // navigation breadcrumb and separator
             Constraint::Min(0),    // workspace
             Constraint::Length(1), // statusbar
         ])
@@ -177,52 +177,17 @@ fn draw_titlebar(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
-    let active_workspace = app.active_tab.workspace();
+    let line = Line::from(vec![
+        Span::styled(" [F2 Navigate] ", Style::default().fg(C_CYAN())),
+        Span::styled(
+            format!(" {} > {} ", app.active_tab.workspace().label(), app.active_tab.label()),
+            Style::default().fg(C_FG2()),
+        ),
+    ]);
     let block = Block::default()
         .borders(Borders::BOTTOM)
-        .border_style(Style::default().fg(C_BORDER()))
-        .title(Span::styled(
-            format!(
-                " [F2 views] {} > {}  [Alt+Left back] ",
-                active_workspace.label(),
-                app.active_tab.label(),
-            ),
-            Style::default().fg(C_FG2()),
-        ));
-    let row = block.inner(area);
-    f.render_widget(block, area);
-
-    let mut labels = Line::default();
-    let mut remaining = usize::from(row.width);
-    let dim = Style::default().fg(C_FG2());
-    let active = Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD);
-    for index in 0..Workspace::COUNT {
-        let workspace = Workspace::from_index(index);
-        let style = if workspace == active_workspace { active } else { dim };
-        let label = Span::styled(format!("{} {}", index + 1, workspace.label()), style);
-        if !append_nav_label(&mut labels, &mut remaining, if index == 0 { " " } else { " │ " }, label) {
-            break;
-        }
-    }
-    for (index, &view) in active_workspace.views().iter().enumerate() {
-        let style = if view == app.active_tab { active } else { dim };
-        let label = Span::styled(format!("Alt+{} {}", index + 1, view.label()), style);
-        if !append_nav_label(&mut labels, &mut remaining, if index == 0 { " ║ " } else { " │ " }, label) {
-            break;
-        }
-    }
-    f.render_widget(Paragraph::new(labels).style(Style::default().bg(C_BG2())), row);
-}
-
-fn append_nav_label(line: &mut Line<'static>, remaining: &mut usize, separator: &'static str, label: Span<'static>) -> bool {
-    let separator = Span::styled(separator, Style::default().fg(C_BORDER()));
-    let width = separator.width() + label.width();
-    if width > *remaining {
-        return false;
-    }
-    *remaining -= width;
-    line.spans.extend([separator, label]);
-    true
+        .border_style(Style::default().fg(C_BORDER()));
+    f.render_widget(Paragraph::new(line).style(Style::default().bg(C_BG2())).block(block), area);
 }
 
 fn draw_workspace(f: &mut Frame, app: &App, area: Rect) {
@@ -409,9 +374,11 @@ fn draw_statusbar(f: &mut Frame, app: &App, area: Rect) {
         Span::styled(format!("│ {} ", msg), Style::default().fg(C_YELLOW()).add_modifier(Modifier::BOLD))
     } else if app.active_tab == Tab::Craft {
         Span::styled("F2:views  ?:search  h:help  q:quit", Style::default().fg(C_FG3()))
+    } else if app.active_tab == Tab::Analysis {
+        Span::styled("v:investigate  F2:navigate  ?:search  h:help", Style::default().fg(C_FG3()))
     } else {
         Span::styled(
-            "1-3:workspaces  Tab/F2:views  m:mark  Enter:investigate  [/]:screen  ,:settings  ?:search  h:help  q:quit",
+            "F2:navigate  m:mark  Enter:investigate  [/]:screen  ,:settings  ?:search  h:help  q:quit",
             Style::default().fg(C_FG3()),
         )
     };

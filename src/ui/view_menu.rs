@@ -1,4 +1,4 @@
-//! Workspace-local view drawer.
+//! Workspace and view picker.
 
 use ratatui::{
     Frame,
@@ -15,7 +15,7 @@ use crate::ui::theme::*;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 pub fn draw(f: &mut Frame, app: &App) {
-    let workspace = app.active_tab.workspace();
+    let workspace = app.view_menu_workspace;
     let views = workspace.views();
     let area = f.area();
     let width = area.width.saturating_sub(4).min(68);
@@ -58,10 +58,10 @@ pub fn draw(f: &mut Frame, app: &App) {
             .border_style(Style::default().fg(C_CYAN()))
             .style(Style::default().bg(C_BG2()))
             .title(Span::styled(
-                format!(" {} Views  [j/k] choose  [Enter] open  [Esc] close ", workspace.label()),
+                format!(" ← {} → ", workspace.label()),
                 Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD),
             ))
-            .title_bottom(" End: About "),
+            .title_bottom(" End: About · ↑/↓ Select · Enter Open · Esc Close "),
     );
     f.render_widget(list, popup);
 }

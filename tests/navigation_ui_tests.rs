@@ -17,59 +17,35 @@ fn screen(app: &App, width: u16, height: u16) -> String {
 }
 
 #[test]
-fn three_workspaces_are_visible_in_small_and_large_terminals() {
-    let app = App::new_for_test();
-    for (width, height) in [(40, 12), (80, 24), (120, 40)] {
-        let text = screen(&app, width, height);
-        assert!(text.contains("1 Traffic"), "missing Traffic at {width}x{height}");
-        assert!(text.contains("2 Investigation"), "missing Investigation at {width}x{height}");
-        assert!(text.contains("3 Case"), "missing Case at {width}x{height}");
-    }
-}
-
-#[test]
-fn navigation_shows_workspace_and_view_shortcuts_on_one_row() {
+fn navigation_picker_switches_workspace_and_view_without_numbered_shortcuts() {
     let mut app = App::new_for_test();
     let press = |app: &mut App, code, modifiers| {
         assert!(!event::handle(app, Event::Key(KeyEvent::new(code, modifiers))));
     };
-    for (index, workspace) in [Workspace::Traffic, Workspace::Inspect, Workspace::Case].into_iter().enumerate() {
-        press(&mut app, KeyCode::Char(char::from(b'1' + index as u8)), KeyModifiers::NONE);
-        assert_eq!(app.active_tab, workspace.home());
-        let wide = screen(&app, 180, 24);
-        let views = wide.lines().nth(3).unwrap();
-        assert!(views.starts_with(" 1 Traffic │ 2 Investigation │ 3 Case ║ "), "{views}");
-        for (index, tab) in workspace.views().iter().enumerate() {
-            assert!(views.contains(&format!("Alt+{} {}", index + 1, tab.label())), "{views}");
-            press(&mut app, KeyCode::Char(char::from(b'1' + index as u8)), KeyModifiers::ALT);
-            assert_eq!(app.active_tab, *tab);
-        }
-    }
-}
+    let traffic = screen(&app, 120, 24);
+    assert!(traffic.contains("[F2 Navigate]  Traffic > Packets"));
+    assert!(!traffic.contains("Alt+1"));
 
-#[test]
-fn navigation_keeps_labels_whole_and_f2_reaches_hidden_views() {
-    let mut app = App::new_for_test();
-    app.select_workspace(Workspace::Inspect);
-    let medium = screen(&app, 64, 12);
-    assert_eq!(medium.lines().nth(3).unwrap().trim(),
-        "1 Traffic │ 2 Investigation │ 3 Case ║ Alt+1 Investigate");
-    let narrow = screen(&app, 28, 12);
-    assert_eq!(narrow.lines().nth(3).unwrap().trim(), "1 Traffic │ 2 Investigation");
-    assert!(narrow.contains("[F2 views]"));
-
-    let press = |app: &mut App, code, modifiers| {
-        assert!(!event::handle(app, Event::Key(KeyEvent::new(code, modifiers))));
-    };
     press(&mut app, KeyCode::Char('2'), KeyModifiers::ALT);
-    assert_eq!(app.active_tab, Tab::Analysis);
+    assert_eq!(app.active_tab, Tab::Packets);
     press(&mut app, KeyCode::F(2), KeyModifiers::NONE);
-    for _ in 0..6 {
-        press(&mut app, KeyCode::Down, KeyModifiers::NONE);
-    }
-    assert!(screen(&app, 28, 12).contains("> Graph"));
+    press(&mut app, KeyCode::Left, KeyModifiers::NONE);
+    assert!(screen(&app, 64, 16).contains("← Case →"));
+    assert_eq!(app.active_tab, Tab::Packets);
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert_eq!(app.active_tab, Tab::Packets);
+    assert!(!app.view_menu_open);
+
+    press(&mut app, KeyCode::F(2), KeyModifiers::NONE);
+    press(&mut app, KeyCode::Right, KeyModifiers::NONE);
+    press(&mut app, KeyCode::Right, KeyModifiers::NONE);
+    press(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    assert!(screen(&app, 28, 12).contains("> Dynamic"));
     press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
-    assert_eq!(app.active_tab, Tab::OperatorGraph);
+    assert_eq!(app.active_tab, Tab::Dynamic);
+    assert!(!app.view_menu_open);
+    press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    assert_eq!(app.active_tab, Tab::Packets);
 }
 
 #[test]

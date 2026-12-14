@@ -176,6 +176,7 @@ impl App {
             theme_picker_open: false,
             theme_picker_cursor: 0,
             view_menu_open: false,
+            view_menu_workspace: Workspace::from_index(preferences.startup_workspace),
             view_menu_cursor: 0,
             about_open: false,
             worklist: InvestigationTray::default(),
