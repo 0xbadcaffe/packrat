@@ -53,6 +53,7 @@ pub fn draw(f: &mut Frame, app: &App) {
             ("Find", "hex:01 ?? ff or re:pattern; prefix payload: for transport payloads only"),
             ("f", "Filter traffic by the selected field"),
             ("y / Y", "Copy value or current byte / captured field bytes as hex"),
+            ("Shift+arrows", "Extend byte selection; b opens byte analysis"),
             ("← / →", "Collapse or expand a protocol; return to parent or jump to bytes"),
             ("m",     "Pin selected packet and continue browsing; pinned rows show *"),
             ("v",     "Open or return to the investigation tray"),

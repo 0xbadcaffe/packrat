@@ -4,6 +4,7 @@ pub mod vlan;
 pub mod display_filter;
 pub mod packet_fields;
 pub mod packet_compare;
+pub mod byte_lab;
 pub mod geo;
 pub mod notebook;
 pub mod stream;

@@ -1,0 +1,86 @@
+//! Read-only interpretations. Never synthesize missing bytes or assume a type.
+use chrono::DateTime;
+
+pub fn interpret(data: &[u8]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let Some(&byte) = data.first() else {
+        return lines;
+    };
+    lines.push(format!("u8 {byte}   i8 {}   bits {byte:08b}", byte as i8));
+    macro_rules! read {
+        ($size:literal, $unsigned:ty, $signed:ty) => {
+            if let Some(part) = data.first_chunk::<$size>() {
+                let be = <$unsigned>::from_be_bytes(*part);
+                let le = <$unsigned>::from_le_bytes(*part);
+                lines.push(format!("{} BE {be} / LE {le}", stringify!($unsigned)));
+                lines.push(format!(
+                    "{} BE {} / LE {}",
+                    stringify!($signed),
+                    be as $signed,
+                    le as $signed
+                ));
+            }
+        };
+    }
+    read!(2, u16, i16);
+    read!(4, u32, i32);
+    read!(8, u64, i64);
+    if let Some(part) = data.first_chunk::<4>() {
+        lines.push(format!(
+            "f32 BE {:e} / LE {:e}",
+            f32::from_be_bytes(*part),
+            f32::from_le_bytes(*part)
+        ));
+        for (order, n) in [
+            ("BE", u32::from_be_bytes(*part)),
+            ("LE", u32::from_le_bytes(*part)),
+        ] {
+            if let Some(time) = DateTime::from_timestamp(i64::from(n), 0) {
+                lines.push(format!("Unix seconds {order}: {time}"));
+            }
+        }
+    }
+    if let Some(part) = data.first_chunk::<8>() {
+        lines.push(format!(
+            "f64 BE {:e} / LE {:e}",
+            f64::from_be_bytes(*part),
+            f64::from_le_bytes(*part)
+        ));
+        for (order, n) in [
+            ("BE", i64::from_be_bytes(*part)),
+            ("LE", i64::from_le_bytes(*part)),
+        ] {
+            if let Some(time) = DateTime::from_timestamp_millis(n) {
+                lines.push(format!("Unix ms {order}: {time}"));
+            }
+        }
+    }
+    lines
+}
+
+pub fn bit_lines(data: &[u8], bit: usize) -> Vec<String> {
+    let Some(&value) = data.get(bit / 8) else {
+        return Vec::new();
+    };
+    let mask = 0x80 >> (bit % 8);
+    let index = bit / 8;
+    let mut result = vec![
+        format!(
+            "MSB first | byte +{index} bit {} | mask 0x{mask:02x} | value {}",
+            7 - bit % 8,
+            u8::from(value & mask != 0)
+        ),
+        format!("0x{value:02x}   {value:08b}"),
+        format!("       {}^", " ".repeat(bit % 8)),
+    ];
+    for (i, b) in data
+        .iter()
+        .enumerate()
+        .skip(index.saturating_sub(3))
+        .take(8)
+    {
+        let marker = if i == index { ">" } else { " " };
+        result.push(format!("{marker} +{i:04x}  {b:02x}  {b:08b}"));
+    }
+    result
+}

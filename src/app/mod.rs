@@ -63,6 +63,7 @@ mod feeds_scenario;
 mod graph_state;
 pub use graph_state::{GraphUiModeState, GraphUiState};
 mod header_inspection;
+pub(crate) mod byte_lab;
 pub use header_inspection::PacketPane;
 use header_inspection::PacketPreview;
 mod incidents;
@@ -134,6 +135,7 @@ pub struct App {
     collapsed_layers: std::collections::HashSet<String>,
     pub(crate) packet_find: header_inspection::PacketFind,
     pub(crate) byte_anchor: Option<(Tab, u64, usize)>,
+    pub(crate) byte_lab: Option<byte_lab::Lab>,
     pub(crate) byte_row_width: std::cell::Cell<usize>,
     pub recording: bool,
     restoring_project: bool,

@@ -34,6 +34,10 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
+    if app.byte_lab.is_some() {
+        app.lab_key(key.code);
+        return false;
+    }
     if app.about_open {
         if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
             app.about_open = false;

@@ -1,6 +1,6 @@
 use super::*;
 
-fn inspector_screen(app: &App, width: u16, height: u16) -> String {
+pub(super) fn inspector_screen(app: &App, width: u16, height: u16) -> String {
     use ratatui::{Terminal, backend::TestBackend};
 
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();

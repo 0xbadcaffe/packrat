@@ -89,6 +89,7 @@ impl App {
             collapsed_layers: Default::default(),
             packet_find: Default::default(),
             byte_anchor: None,
+            byte_lab: None,
             byte_row_width: std::cell::Cell::new(16),
             recording: false,
             restoring_project: false,

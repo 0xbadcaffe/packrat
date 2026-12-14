@@ -13,6 +13,7 @@ use crate::ui::theme::*;
 pub mod autopsy_overlay;
 pub mod ascii;
 mod filterbar;
+mod byte_lab;
 mod helpers;
 mod help;
 mod iface_picker;
@@ -98,6 +99,9 @@ pub fn draw_view(f: &mut Frame, app: &App) {
         view_menu::draw_about(f);
     }
 
+    if let Some(lab) = &app.byte_lab {
+        byte_lab::draw(f, lab);
+    }
     if app.alert_overlay_open {
         incident_overlay::draw(f, app);
     }
