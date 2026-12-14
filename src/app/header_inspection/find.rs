@@ -5,11 +5,14 @@ pub(crate) struct PacketFind {
     pub open: bool,
     pub jump: bool,
     pub input: String,
-    needle: Vec<u8>,
+    needle: Option<regex::bytes::Regex>,
+    payload: bool,
 }
 
-fn parse(input: &str) -> Option<Vec<u8>> {
-    if let Some(hex) = input.strip_prefix("hex:") {
+fn parse(input: &str) -> Option<regex::bytes::Regex> {
+    let pattern = if let Some(pattern) = input.strip_prefix("re:") {
+        pattern.to_owned()
+    } else if let Some(hex) = input.strip_prefix("hex:") {
         let digits: Vec<_> = hex
             .bytes()
             .filter(|c| !c.is_ascii_whitespace() && *c != b':')
@@ -17,18 +20,33 @@ fn parse(input: &str) -> Option<Vec<u8>> {
         if digits.is_empty() || digits.len() % 2 != 0 {
             return None;
         }
-        digits
-            .chunks_exact(2)
-            .map(|pair| {
-                let hi = char::from(pair[0]).to_digit(16)?;
-                let lo = char::from(pair[1]).to_digit(16)?;
-                Some((hi * 16 + lo) as u8)
-            })
-            .collect()
+        let mut pattern = String::new();
+        for pair in digits.chunks_exact(2) {
+            if pair == b"??" {
+                pattern.push('.');
+            } else if pair.iter().all(u8::is_ascii_hexdigit) {
+                pattern.push_str("\\x");
+                pattern.push_str(std::str::from_utf8(pair).ok()?);
+            } else {
+                return None;
+            }
+        }
+        pattern
     } else {
         let text = input.strip_prefix("text:").unwrap_or(input);
-        (!text.is_empty()).then(|| text.as_bytes().to_vec())
-    }
+        text.as_bytes()
+            .iter()
+            .map(|b| format!("\\x{b:02x}"))
+            .collect()
+    };
+    let re = regex::bytes::RegexBuilder::new(&pattern)
+        .unicode(false)
+        .dot_matches_new_line(true)
+        .size_limit(1 << 20)
+        .dfa_size_limit(1 << 20)
+        .build()
+        .ok()?;
+    (!re.is_match(b"")).then_some(re)
 }
 
 impl App {
@@ -52,15 +70,20 @@ impl App {
                     return;
                 }
             } else {
-                let Some(needle) = parse(&self.packet_find.input) else {
-                    self.set_status("Enter text or complete hex byte pairs");
+                let input = self.packet_find.input.as_str();
+                let payload = input.strip_prefix("payload:");
+                let Some(needle) = parse(payload.unwrap_or(input)) else {
+                    self.set_status(
+                        "Enter text, complete hex pairs (?? wildcard), or a nonempty re: pattern",
+                    );
                     return;
                 };
-                self.packet_find.needle = needle;
+                self.packet_find.payload = payload.is_some();
+                self.packet_find.needle = Some(needle);
             }
         }
         let needle = &self.packet_find.needle;
-        if number.is_none() && needle.is_empty() {
+        if number.is_none() && needle.is_none() {
             self.set_status("Use Ctrl+F to find text or hex first");
             return;
         }
@@ -90,27 +113,42 @@ impl App {
                 }
                 None
             } else {
-                let mut windows = packet.bytes.windows(needle.len());
-                let position = if backwards {
-                    let count = if repeat && step == 0 {
-                        cursor.min(windows.len())
-                    } else {
-                        windows.len()
+                let Some(re) = needle.as_ref() else { return };
+                let range = if self.packet_find.payload {
+                    let Some(range) = packet_fields::payload_range(packet) else {
+                        continue;
                     };
-                    windows.by_ref().take(count).rposition(|w| w == needle)
+                    range
                 } else {
-                    let skip = if repeat && step == 0 {
-                        cursor.saturating_add(1).min(windows.len())
-                    } else {
-                        0
-                    };
-                    windows
-                        .skip(skip)
-                        .position(|w| w == needle)
-                        .map(|i| i + skip)
+                    0..packet.bytes.len()
                 };
-                let Some(position) = position else { continue };
-                Some(position)
+                let data = &packet.bytes[range.clone()];
+                let limited = repeat && step == 0;
+                let mut from = if limited && !backwards {
+                    cursor.saturating_add(1).saturating_sub(range.start)
+                } else {
+                    0
+                };
+                let mut hit = None;
+                while from < data.len() {
+                    let Some(m) = re.find_at(data, from) else {
+                        break;
+                    };
+                    let start = range.start + m.start();
+                    if backwards && limited && start >= cursor {
+                        break;
+                    }
+                    from = m.start() + 1;
+                    if m.is_empty() {
+                        continue;
+                    }
+                    hit = Some(start..range.start + m.end());
+                    if !backwards {
+                        break;
+                    }
+                }
+                let Some(hit) = hit else { continue };
+                Some(hit)
             };
             let no = packet.no;
             if self.is_packet_preview() {
@@ -131,7 +169,7 @@ impl App {
             }
             self.packet_find.open = false;
             self.clear_header_search();
-            self.set_byte_position(offset.unwrap_or(0));
+            self.set_byte_position(offset.as_ref().map_or(0, |hit| hit.start));
             if offset.is_some() {
                 self.sync_byte_field();
             }

@@ -55,6 +55,21 @@ fn selected(app: &App) -> String {
 }
 
 #[test]
+fn binary_patterns_can_be_restricted_to_payload() {
+    let mut app = App::new_for_test();
+    app.inject_packet(tcp_payload_packet(1, b"\x01\n\x03test42"));
+    find(&mut app, 'f', "payload:hex:01 ?? 03");
+    assert_eq!(app.byte_position(), 54);
+    find(&mut app, 'f', "payload:re:test[0-9]{2}");
+    assert_eq!(app.byte_position(), 57);
+    find(&mut app, 'f', "payload:hex:01 02 03 04");
+    assert!(app.status_msg.as_deref().unwrap().contains("No match"));
+    press(&mut app, KeyCode::Esc);
+    find(&mut app, 'f', "re:(");
+    assert!(app.status_msg.as_deref().unwrap().contains("nonempty"));
+}
+
+#[test]
 fn copy_uses_visible_value_and_exact_captured_bytes_without_touching_desktop() {
     let mut app = App::new_for_test();
     app.inject_packet(tcp_packet(1));

@@ -1,5 +1,22 @@
 use super::PacketField;
 
+pub fn payload_range(packet: &super::Packet) -> Option<std::ops::Range<usize>> {
+    if packet
+        .capture
+        .as_ref()
+        .is_some_and(|meta| meta.link_type != 1)
+    {
+        return None;
+    }
+    let b = &packet.bytes;
+    let t = super::transport_layout(
+        b,
+        super::ethernet_layout(b)?,
+        super::truncated_wire_end(packet),
+    )?;
+    Some(t.payload_offset..t.end)
+}
+
 pub(crate) fn tcp_number(packet: &super::Packet, ack: bool) -> Option<u32> {
     if packet
         .capture

@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use crate::net::packet::Packet;
 mod headers;
 pub(crate) use headers::tcp_number;
+pub use headers::payload_range;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldProvenance {
