@@ -40,15 +40,6 @@ impl App {
             .cloned()
     }
 
-    pub(super) fn investigation_stream_has_evidence(&self, stream: &ReassembledStream) -> bool {
-        let Some(InvestigationItem::Packet(frame)) = self.active_investigation_item() else { return true; };
-        if !self.offline_review || self.saved_packet_capture(*frame).is_none() {
-            return true;
-        }
-        stream.segments.iter().any(|segment| segment.packet_no == *frame)
-            || stream.client_fin_packet == Some(*frame) || stream.server_fin_packet == Some(*frame)
-    }
-
     pub fn open_active_investigation_stream_overlay(&mut self) {
         if let Some(stream) = self.active_investigation_stream() {
             let id = stream.key.id();

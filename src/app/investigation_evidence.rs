@@ -37,6 +37,15 @@ impl AppView<'_> {
 }
 
 impl App {
+    pub(super) fn investigation_stream_has_evidence(&self, stream: &ReassembledStream) -> bool {
+        let Some(InvestigationItem::Packet(frame)) = self.active_investigation_item() else { return true; };
+        if !self.offline_review || self.saved_packet_capture(*frame).is_none() {
+            return true;
+        }
+        stream.segments.iter().any(|segment| segment.packet_no == *frame)
+            || stream.client_fin_packet == Some(*frame) || stream.server_fin_packet == Some(*frame)
+    }
+
     pub(crate) fn evidence_packet(&self, frame: u64) -> Option<&Packet> {
         let anchor = self.active_investigation_packet()?.no;
         if self.dns_frame_origin(frame) != self.dns_frame_origin(anchor) {
