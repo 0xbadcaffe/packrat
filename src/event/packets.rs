@@ -30,6 +30,9 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
     }
 
     match key.code {
+        KeyCode::Enter | KeyCode::Char('u') if app.investigation_view == InvestigationView::Flow => {
+            app.visit_tcp_payload(key.code == KeyCode::Char('u'));
+        }
         KeyCode::Enter if app.investigation_view == InvestigationView::Transactions => {
             app.visit_transaction(false);
         }

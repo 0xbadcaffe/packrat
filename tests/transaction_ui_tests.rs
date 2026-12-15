@@ -57,6 +57,23 @@ fn app() -> App {
 }
 
 #[test]
+fn flow_follows_payload_in_capture_order_but_not_unrelated_ack_frames() {
+    let mut app = app();
+    app.investigation_view = InvestigationView::Flow;
+    app.inject_packet(support::tcp(3, 200, 0x10, b"", false));
+    assert!(screen(&app, 140, 40).contains("bytes 0.."));
+    key(&mut app, KeyCode::Char('u'));
+    assert_eq!(app.worklist.packet_nos(), [1, 2]);
+    assert_eq!(app.worklist.active_packet_no(), Some(1));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(2));
+    app.worklist.items = vec![InvestigationItem::Packet(3)];
+    app.worklist.active = Some(0);
+    key(&mut app, KeyCode::Char('u'));
+    assert_eq!(app.worklist.packet_nos(), [3]);
+}
+
+#[test]
 fn pipeline_selection_follows_only_the_chosen_response_and_wraps() {
     let mut app = App::new_for_test();
     let requests =

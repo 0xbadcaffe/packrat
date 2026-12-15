@@ -73,6 +73,7 @@ mod inspection_snapshot;
 mod inspection_tools;
 mod investigation;
 mod investigation_dns;
+mod investigation_evidence;
 mod investigation_http;
 mod live_dispatch;
 mod view;

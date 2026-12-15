@@ -86,16 +86,20 @@ pub(super) fn draw_stream_context(f: &mut Frame, app: &App, area: Rect) {
             stream.reset,
             stream.epoch_ambiguous
         )),
-        Line::raw(""),
+        Line::raw("Enter next payload frame  u pin TCP payload  t transactions"),
     ];
     if app.offline_review() {
-        lines.insert(0, Line::from("Retained evidence only; stream coverage may be incomplete"));
+        lines.insert(
+            0,
+            Line::from("Retained evidence only; stream coverage may be incomplete"),
+        );
     }
-    lines.extend(stream_segment_lines(stream));
+    let active = app.active_investigation_packet().map(|packet| packet.no);
+    lines.extend(stream_segment_lines(stream, active));
     render_wrapped_panel(f, app, lines, "Stream Reassembly", area);
 }
 
-pub(super) fn stream_segment_lines(stream: &ReassembledStream) -> Vec<Line<'static>> {
+fn stream_segment_lines(stream: &ReassembledStream, active: Option<u64>) -> Vec<Line<'static>> {
     if stream.segments.is_empty() {
         return vec![Line::from(
             "The stream exists, but no payload bytes have been reassembled yet.",
@@ -129,13 +133,22 @@ pub(super) fn stream_segment_lines(stream: &ReassembledStream) -> Vec<Line<'stat
             };
             Line::from(vec![
                 Span::styled(
-                    format!("{:>3} {} ", index + 1, direction),
+                    format!(
+                        "{}{:>3} {} ",
+                        if active == Some(segment.packet_no) {
+                            ">"
+                        } else {
+                            " "
+                        },
+                        index + 1,
+                        direction
+                    ),
                     Style::default().fg(color).add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(
                     format!(
-                        "#{} {:.6}s len={}  ",
-                        segment.packet_no, segment.timestamp, segment.length
+                        "#{} {:.6}s len={} bytes {}..{}  ",
+                        segment.packet_no, segment.timestamp, segment.length, segment.offset, end
                     ),
                     Style::default().fg(C_FG2()),
                 ),

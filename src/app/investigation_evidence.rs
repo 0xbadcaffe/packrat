@@ -1,0 +1,134 @@
+use super::investigation_dns::DnsFrameOrigin;
+use super::*;
+
+impl App {
+    pub(crate) fn visit_tcp_payload(&mut self, collect: bool) {
+        let Some(current) = self.active_investigation_packet().map(|p| p.no) else {
+            self.set_status("Select a TCP payload packet first");
+            return;
+        };
+        let frames = self.try_view().ok().flatten().and_then(|view| {
+            let stream = view.active_investigation_stream()?;
+            stream
+                .segments
+                .iter()
+                .any(|s| s.packet_no == current)
+                .then(|| stream.segments.iter().map(|s| s.packet_no).collect())
+        });
+        if let Some(frames) = frames {
+            self.visit_evidence(current, frames, "TCP payload", collect);
+        } else {
+            self.set_status("No reassembled TCP payload for this frame");
+        }
+    }
+
+    pub(super) fn visit_evidence(
+        &mut self,
+        current: u64,
+        mut frames: Vec<u64>,
+        label: &str,
+        collect: bool,
+    ) {
+        let origin = self.dns_frame_origin(current);
+        frames.retain(|&frame| self.dns_frame_origin(frame) == origin);
+        frames.sort_unstable();
+        frames.dedup();
+        let Some(index) = frames.iter().position(|&frame| frame == current) else {
+            return;
+        };
+        let mut archive = None;
+        let mut attempted_archive = false;
+        let mut unavailable = 0;
+        let mut pinned = 0;
+        if collect && self.worklist.items.is_empty() {
+            let Some(packet) = self.packet_by_no(current).cloned() else {
+                return;
+            };
+            match self.worklist.pin_packet(&packet) {
+                Ok(added) => {
+                    self.project_dirty |= added;
+                    pinned += usize::from(added);
+                }
+                Err(error) => {
+                    self.set_status(error);
+                    return;
+                }
+            }
+        }
+        let active = self.worklist.active;
+        // Avoid scanning the entire live ring for every frame of a large exchange.
+        let live = (collect && frames.len() > 8).then(|| {
+            self.packets
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (p.no, i))
+                .collect::<std::collections::HashMap<_, _>>()
+        });
+        for offset in 1..frames.len() {
+            let frame = frames[(index + offset) % frames.len()];
+            if collect
+                && self.worklist.retained_packet(frame).is_some()
+                && self
+                    .worklist
+                    .items
+                    .contains(&InvestigationItem::Packet(frame))
+            {
+                continue;
+            }
+            let mut packet = match &live {
+                Some(index) => self
+                    .worklist
+                    .retained_packet(frame)
+                    .or_else(|| index.get(&frame).and_then(|&i| self.packets.get(i))),
+                None => self.packet_by_no(frame),
+            }
+            .cloned();
+            if packet.is_none()
+                && self.dns_frame_origin(frame) == DnsFrameOrigin::Current
+                && let Some(scope) = self.capture_id.as_deref()
+            {
+                if !attempted_archive {
+                    attempted_archive = true;
+                    archive = self
+                        .packet_archive
+                        .as_ref()
+                        .and_then(|worker| worker.reader().ok());
+                }
+                packet = archive
+                    .as_mut()
+                    .and_then(|reader| reader.packet_for_capture(scope, frame).ok().flatten());
+            }
+            let Some(packet) = packet else {
+                unavailable += 1;
+                continue;
+            };
+            match self.worklist.pin_packet(&packet) {
+                Ok(added) => {
+                    self.project_dirty |= added;
+                    if collect {
+                        pinned += usize::from(added);
+                        self.worklist.active = active;
+                        continue;
+                    }
+                }
+                Err(error) => {
+                    self.set_status(format!("{label}: added {pinned}; {error}"));
+                    return;
+                }
+            }
+            self.investigation_scroll = 0;
+            self.reset_header_focus();
+            self.set_status(if unavailable == 0 {
+                format!("{label} evidence frame #{frame}")
+            } else {
+                format!("{label} evidence frame #{frame}; skipped {unavailable} unavailable")
+            });
+            return;
+        }
+        self.set_status(if collect {
+            format!("{label}: added {pinned} packets; {unavailable} unavailable")
+        } else {
+            format!("No other {label} evidence frames are available")
+        });
+    }
+}
