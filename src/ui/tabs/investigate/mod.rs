@@ -63,7 +63,7 @@ fn draw_context_header(f: &mut Frame, app: &App, area: Rect) {
     let title = format!("{} |{}", app.investigation_view.label(), title);
     let lines = vec![
         Line::styled(title, Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD)),
-        Line::styled("a add  n/p packet  F3 fields/bytes  t transactions  o timeline  [/] views  w tray", Style::default().fg(C_FG3())),
+        Line::styled("F3 fields/bytes  r correlate field  t transactions  o timeline  [/] views  w tray  a add  n/p packet", Style::default().fg(C_FG3())),
     ];
     f.render_widget(
         Paragraph::new(lines)
@@ -145,6 +145,22 @@ fn draw_worklist(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn draw_active_view(f: &mut Frame, app: &App, area: Rect) {
+    if let Some(view) = &app.correlation {
+        let height = usize::from(area.height.saturating_sub(2));
+        let start = view.cursor.saturating_sub(height / 2)
+            .min(view.rows.len().saturating_sub(height));
+        let rows = view.rows.iter().enumerate().skip(start).take(height).map(|(index, row)| {
+            let value = printable_bytes(row.value.as_deref().unwrap_or("").as_bytes(), 256);
+            let text = format!(" #{:<8} {:<12} {}", row.no, row.state, value);
+            let style = if index == view.cursor { heading().add_modifier(Modifier::REVERSED) }
+                else if row.state == "changed" { Style::default().fg(C_YELLOW()) }
+                else { Style::default() };
+            ListItem::new(text).style(style)
+        });
+        let title = format!("{} vs #{} | Up/Down  Enter inspect  Esc back", view.path, view.anchor);
+        f.render_widget(List::new(rows).block(panel_owned(title)), area);
+        return;
+    }
     if app.investigation_view == InvestigationView::Transactions {
         transactions::draw(f, app, area);
         return;

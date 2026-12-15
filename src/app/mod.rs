@@ -75,6 +75,7 @@ mod investigation;
 mod investigation_dns;
 mod investigation_evidence;
 mod investigation_http;
+mod correlation;
 mod live_dispatch;
 mod view;
 pub use view::AppView;
@@ -255,6 +256,7 @@ pub struct App {
     dns_transaction_selection: Option<investigation_dns::DnsSelection>,
     http_selection: Option<(u64, usize)>,
     pub header_cursor: usize,
+    pub(crate) correlation: Option<correlation::Correlation>,
     pub byte_cursor: usize,
     pub header_searching: bool,
     pub header_search: String,

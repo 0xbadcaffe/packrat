@@ -57,6 +57,31 @@ fn app() -> App {
 }
 
 #[test]
+fn correlation_can_jump_to_the_same_field_in_the_other_direction() {
+    let mut app = app();
+    key(&mut app, KeyCode::Char('u'));
+    key(&mut app, KeyCode::F(3));
+    app.header_cursor = app
+        .visible_packet_header_fields()
+        .iter()
+        .position(|f| f.path == "tcp.seq")
+        .unwrap();
+    key(&mut app, KeyCode::Char('r'));
+    let text = screen(&app, 140, 40);
+    assert!(
+        text.contains("tcp.seq vs #1") && text.contains("changed"),
+        "{text}"
+    );
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(2));
+    assert_eq!(
+        app.visible_packet_header_fields()[app.header_cursor].path,
+        "tcp.seq"
+    );
+}
+
+#[test]
 fn flow_follows_payload_in_capture_order_but_not_unrelated_ack_frames() {
     let mut app = app();
     key(&mut app, KeyCode::Char('o'));

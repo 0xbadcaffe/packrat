@@ -3,6 +3,18 @@ use super::*;
 // ─── Main handler ─────────────────────────────────────────────────────────────
 
 pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
+    if let Some(view) = &mut app.correlation {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('r') => app.correlation = None,
+            KeyCode::Enter => app.follow_correlation(),
+            KeyCode::Up | KeyCode::Char('k') => view.cursor = view.cursor.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => view.cursor = (view.cursor+1).min(view.rows.len()-1),
+            KeyCode::Home => view.cursor = 0,
+            KeyCode::End => view.cursor = view.rows.len()-1,
+            _ => {}
+        }
+        return;
+    }
     if handle_field_search(app, key.code) {
         return;
     }
@@ -45,6 +57,7 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
         KeyCode::Right if app.investigation_view == InvestigationView::Transactions => {
             app.cycle_exchange(true);
         }
+        KeyCode::Char('r') if pane == PacketPane::Fields => app.correlate_field(),
         KeyCode::Char('o') => {
             app.investigation_view = InvestigationView::Flow;
             app.investigation_scroll = 0;

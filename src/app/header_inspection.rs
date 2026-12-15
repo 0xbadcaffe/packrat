@@ -320,6 +320,7 @@ impl App {
     }
 
     pub(super) fn reset_header_focus(&mut self) {
+        self.correlation = None;
         self.byte_anchor = None;
         self.header_cursor = 0;
         self.byte_cursor = 0;

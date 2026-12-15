@@ -195,6 +195,7 @@ impl App {
             dns_transaction_selection: None,
             http_selection: None,
             header_cursor: 0,
+            correlation: None,
             byte_cursor: 0,
             header_searching: false,
             header_search: String::new(),
