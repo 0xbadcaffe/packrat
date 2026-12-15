@@ -350,5 +350,6 @@ use stream::*;
 mod findings;
 use findings::*;
 mod transactions;
+mod timing;
 mod transactions_dns;
 mod transactions_http3;

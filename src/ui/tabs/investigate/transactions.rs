@@ -102,6 +102,16 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
     }
     for transaction in focused(&report.transactions, focus) {
         let selected = focus.is_some();
+        if selected {
+            lines.push(timing::observed(
+                app,
+                &transaction.request.packet_numbers,
+                transaction
+                    .response
+                    .as_ref()
+                    .map_or(&[], |m| m.packet_numbers.as_slice()),
+            ));
+        }
         lines.push(Line::raw(""));
         lines.push(Line::styled(
             format!(
@@ -167,6 +177,19 @@ fn draw_http2(
         lines.push(Line::raw(EXCHANGE_KEYS));
     }
     for transaction in focused(&report.transactions, focus) {
+        if focus.is_some() {
+            lines.push(timing::observed(
+                app,
+                transaction
+                    .request
+                    .as_ref()
+                    .map_or(&[], |m| m.packet_numbers.as_slice()),
+                transaction
+                    .response
+                    .as_ref()
+                    .map_or(&[], |m| m.packet_numbers.as_slice()),
+            ));
+        }
         lines.push(Line::raw(""));
         lines.push(Line::styled(
             format!(

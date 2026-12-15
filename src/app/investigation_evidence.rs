@@ -32,6 +32,17 @@ impl AppView<'_> {
 }
 
 impl App {
+    pub(crate) fn evidence_packet(&self, frame: u64) -> Option<&Packet> {
+        let anchor = self.active_investigation_packet()?.no;
+        if self.dns_frame_origin(frame) != self.dns_frame_origin(anchor) {
+            return None;
+        }
+        self.worklist.retained_packet(frame).or_else(|| {
+            let index = self.packets.binary_search_by_key(&frame, |p| p.no).ok()?;
+            self.packets.get(index)
+        })
+    }
+
     pub(crate) fn visit_tcp_payload(&mut self, collect: bool) {
         let Some(current) = self.active_investigation_packet().map(|p| p.no) else {
             self.set_status("Select a TCP payload packet first");

@@ -108,6 +108,7 @@ fn transaction_view_displays_exchange_without_changing_packet_selection() {
     for expected in [
         "Exchange #1",
         "GET /inspect",
+        "Observed: request",
         "HTTP 200",
         "Host: example",
         "Packets [1]",

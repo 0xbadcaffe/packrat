@@ -39,6 +39,7 @@ pub(super) fn draw(f: &mut Frame, app: &App, packet: &Packet, area: Rect) {
                 lines.push(Line::raw("No matched reply retained"));
             }
             for reply in exchange.replies {
+                lines.push(timing::observed(app, &[exchange.query_packet], &[reply.packet]));
                 let code = reply.response_code.map_or_else(
                     || format!("base RCODE {} (full code unverified)", reply.base_rcode),
                     |code| format!("RCODE {code}"),

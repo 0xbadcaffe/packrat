@@ -35,6 +35,23 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
         let groups = report.evidence_for_frame(packet.no);
         if let Some(index) = app.exchange_index(&groups, None) {
             let group = &groups[index];
+            use crate::analysis::transactions::ExchangeEvidence;
+            if let Some(tx) = report
+                .transactions
+                .iter()
+                .filter(|tx| tx.includes_frame(packet.no))
+                .nth(index)
+            {
+                lines.push(timing::observed(
+                    app,
+                    tx.request
+                        .as_ref()
+                        .map_or(&[], |m| m.packet_numbers.as_slice()),
+                    tx.response
+                        .as_ref()
+                        .map_or(&[], |m| m.packet_numbers.as_slice()),
+                ));
+            }
             lines.push(Line::raw(
                 "Left/Right group  Enter next completion  u pin completions",
             ));
