@@ -2,6 +2,37 @@ use super::*;
 use crate::analysis::transactions::{HttpMessage, MessageState, MultiplexedMessage, is_http2};
 
 pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
+    if let Some(report) = app.handshake_report() {
+        let current = app.active_investigation_packet().map(|packet| packet.no);
+        let mut lines = vec![
+            Line::styled(format!("{} handshake records", report.kind), heading()),
+            Line::raw("Enter next frame  u pin handshake frames"),
+        ];
+        if report.kind == "DTLS" {
+            lines.push(Line::raw(
+                "Epoch 0, same flow within 30s / 512 frames; not a verified session",
+            ));
+        }
+        if report.limited {
+            lines.push(Line::styled(
+                "Partial evidence: record or capture limit",
+                Style::default().fg(C_YELLOW()),
+            ));
+        }
+        for record in report.records {
+            let mark = if current.is_some_and(|no| record.frames.contains(&no)) {
+                ">"
+            } else {
+                " "
+            };
+            lines.push(Line::raw(format!(
+                "{mark} {}  Packets {:?}",
+                record.detail, record.frames
+            )));
+        }
+        render_wrapped_panel(f, app, lines, "Handshake evidence", area);
+        return;
+    }
     if app.is_dns_selection()
         && let Some(packet) = app.active_investigation_packet()
     {

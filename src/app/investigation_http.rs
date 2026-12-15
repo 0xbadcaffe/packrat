@@ -29,6 +29,17 @@ impl App {
             return;
         };
         let current = packet.no;
+        if let Some(report) = self
+            .try_view()
+            .ok()
+            .flatten()
+            .and_then(|view| view.handshake_report())
+        {
+            if forward.is_none() {
+                self.visit_evidence(current, report.frames(), report.kind, collect);
+            }
+            return;
+        }
         let selection = self
             .try_view()
             .ok()

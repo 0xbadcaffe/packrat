@@ -11,6 +11,7 @@ pub mod stream;
 pub mod transactions;
 pub mod timeline;
 pub mod tls;
+pub mod handshake;
 pub mod ioc;
 pub mod rules;
 pub mod carving;

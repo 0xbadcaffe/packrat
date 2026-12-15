@@ -1,5 +1,35 @@
 use super::investigation_dns::DnsFrameOrigin;
 use super::*;
+use crate::analysis::handshake::{self, Handshake};
+
+impl AppView<'_> {
+    pub(crate) fn handshake_report(&self) -> Option<Handshake> {
+        let packet = self.active_investigation_packet()?;
+        if self.is_dns_selection() || packet.protocol.eq_ignore_ascii_case("QUIC") {
+            return None;
+        }
+        let same_capture = |frame| self.dns_frame_origin(frame) == self.dns_frame_origin(packet.no);
+        if let Some(stream) = self.active_investigation_stream() {
+            let report = handshake::tls(stream, packet.no)?;
+            return report
+                .frames()
+                .into_iter()
+                .all(same_capture)
+                .then_some(report);
+        }
+        let start = self
+            .packets
+            .partition_point(|p| p.no < packet.no.saturating_sub(512));
+        let candidates = self
+            .packets
+            .iter()
+            .skip(start)
+            .take(1025)
+            .chain(self.worklist.retained_packets.values())
+            .filter(|p| same_capture(p.no));
+        handshake::dtls(packet, candidates)
+    }
+}
 
 impl App {
     pub(crate) fn visit_tcp_payload(&mut self, collect: bool) {
