@@ -11,6 +11,7 @@ pub(super) fn draw(f: &mut Frame, app: &App, packet: &Packet, area: Rect) {
     let lines = match (!exchanges.is_empty()).then(|| exchanges.swap_remove(selected)) {
         Some(exchange) => {
             let mut lines = vec![
+                Line::raw("Left/Right exchange  Enter next frame  u pin exchange"),
                 Line::styled(format!("{} transaction 0x{:04x}", exchange.transport, exchange.transaction_id), heading()),
                 Line::raw(format!("{}  type {}  class {}", exchange.question, exchange.query_type, exchange.query_class)),
                 Line::raw(format!("Client [{}]:{}", exchange.client, exchange.client_port)),

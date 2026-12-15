@@ -132,7 +132,7 @@ impl App {
         includes_frame.then_some(exchange)
     }
 
-    pub(crate) fn next_dns_evidence_frame(&mut self) {
+    pub(crate) fn visit_transaction(&mut self, collect: bool) {
         let Some(packet) = self.active_investigation_packet() else {
             return;
         };
@@ -163,7 +163,18 @@ impl App {
             }
         };
         self.dns_transaction_selection = Some(DnsSelection::new(&exchange));
-        let mut frames: Vec<_> = exchange.frame_numbers().collect();
+        self.visit_evidence(current, exchange.frame_numbers().collect(), "DNS", collect);
+    }
+
+    pub(super) fn visit_evidence(
+        &mut self,
+        current: u64,
+        mut frames: Vec<u64>,
+        label: &str,
+        collect: bool,
+    ) {
+        let origin = self.dns_frame_origin(current);
+        frames.retain(|&frame| self.dns_frame_origin(frame) == origin);
         frames.sort_unstable();
         frames.dedup();
         let Some(index) = frames.iter().position(|&frame| frame == current) else {
@@ -172,9 +183,38 @@ impl App {
         let mut archive = None;
         let mut attempted_archive = false;
         let mut unavailable = 0;
+        let mut pinned = 0;
+        if collect && self.worklist.items.is_empty() {
+            let Some(packet) = self.packet_by_no(current).cloned() else { return };
+            match self.worklist.pin_packet(&packet) {
+                Ok(added) => {
+                    self.project_dirty |= added;
+                    pinned += usize::from(added);
+                }
+                Err(error) => {
+                    self.set_status(error);
+                    return;
+                }
+            }
+        }
+        let active = self.worklist.active;
+        // Avoid scanning the entire live ring for every frame of a large exchange.
+        let live = (collect && frames.len() > 8).then(|| {
+            self.packets.iter().enumerate().map(|(i, p)| (p.no, i))
+                .collect::<std::collections::HashMap<_, _>>()
+        });
         for offset in 1..frames.len() {
             let frame = frames[(index + offset) % frames.len()];
-            let mut packet = self.packet_by_no(frame).cloned();
+            if collect && self.worklist.retained_packet(frame).is_some()
+                && self.worklist.items.contains(&InvestigationItem::Packet(frame))
+            {
+                continue;
+            }
+            let mut packet = match &live {
+                Some(index) => self.worklist.retained_packet(frame)
+                    .or_else(|| index.get(&frame).and_then(|&i| self.packets.get(i))),
+                None => self.packet_by_no(frame),
+            }.cloned();
             if packet.is_none()
                 && self.dns_frame_origin(frame) == DnsFrameOrigin::Current
                 && let Some(scope) = self.capture_id.as_deref()
@@ -195,22 +235,33 @@ impl App {
                 continue;
             };
             match self.worklist.pin_packet(&packet) {
-                Ok(added) => self.project_dirty |= added,
+                Ok(added) => {
+                    self.project_dirty |= added;
+                    if collect {
+                        pinned += usize::from(added);
+                        self.worklist.active = active;
+                        continue;
+                    }
+                }
                 Err(error) => {
-                    self.set_status(error);
+                    self.set_status(format!("{label}: added {pinned}; {error}"));
                     return;
                 }
             }
             self.investigation_scroll = 0;
             self.reset_header_focus();
             self.set_status(if unavailable == 0 {
-                format!("DNS evidence frame #{frame}")
+                format!("{label} evidence frame #{frame}")
             } else {
-                format!("DNS evidence frame #{frame}; skipped {unavailable} unavailable")
+                format!("{label} evidence frame #{frame}; skipped {unavailable} unavailable")
             });
             return;
         }
-        self.set_status("No other DNS evidence frames are available");
+        self.set_status(if collect {
+            format!("{label}: added {pinned} packets; {unavailable} unavailable")
+        } else {
+            format!("No other {label} evidence frames are available")
+        });
     }
 }
 

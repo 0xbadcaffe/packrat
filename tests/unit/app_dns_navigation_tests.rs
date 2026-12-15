@@ -45,6 +45,31 @@ fn advance(app: &mut App) {
 }
 
 #[test]
+fn collect_dns_preserves_selection_and_skips_missing_and_duplicate_frames() {
+    let mut app = App::new_for_test();
+    app.active_tab = Tab::Investigate;
+    app.investigation_view = InvestigationView::Transactions;
+    for no in 1..=4 {
+        let frame = dns_frame(no, [10, 0, 0, 53], no == 4);
+        app.core.edit().analyze(&frame);
+        if no != 3 {
+            app.packets.push_back(frame);
+        }
+    }
+    app.filtered.push_back(0);
+    app.selected = Some(0);
+    for _ in 0..2 {
+        crate::event::handle(
+            &mut app,
+            Event::Key(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE)),
+        );
+        assert_eq!(app.worklist.active_packet_no(), Some(1));
+        assert_eq!(app.worklist.packet_nos(), vec![1, 2, 4]);
+        assert!(app.project_dirty);
+    }
+}
+
+#[test]
 fn enter_in_dns_transactions_visits_repeated_queries() {
     let mut app = App::new_for_test();
     app.active_tab = Tab::Investigate;

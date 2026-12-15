@@ -31,7 +31,10 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
 
     match key.code {
         KeyCode::Enter if app.investigation_view == InvestigationView::Transactions => {
-            app.next_dns_evidence_frame();
+            app.visit_transaction(false);
+        }
+        KeyCode::Char('u') if app.investigation_view == InvestigationView::Transactions => {
+            app.visit_transaction(true);
         }
         KeyCode::Left if app.investigation_view == InvestigationView::Transactions => {
             app.cycle_dns_exchange(false);
