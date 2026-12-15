@@ -2,9 +2,8 @@ use super::*;
 use crate::analysis::transactions::{HttpMessage, MessageState, MultiplexedMessage, is_http2};
 
 pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
-    if let Some(packet) = app.active_investigation_packet()
-        && (packet.protocol.eq_ignore_ascii_case("DNS")
-            || packet.src_port == Some(53) || packet.dst_port == Some(53))
+    if app.is_dns_selection()
+        && let Some(packet) = app.active_investigation_packet()
     {
         super::transactions_dns::draw(f, app, packet, area);
         return;
@@ -53,7 +52,7 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
     let Some(report) = report else {
         return;
     };
-    let packet_no = app.active_investigation_packet().map(|packet| packet.no);
+    let focus = app.exchange_index(&report.transactions, None);
     let mut lines = vec![
         Line::styled(
             format!("{} <-> {}", stream.key.ep_a, stream.key.ep_b),
@@ -67,18 +66,11 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
             Style::default().fg(C_YELLOW()),
         ));
     }
-    for transaction in &report.transactions {
-        let selected = packet_no.is_some_and(|number| {
-            transaction.request.packet_numbers.contains(&number)
-                || transaction
-                    .response
-                    .as_ref()
-                    .is_some_and(|response| response.packet_numbers.contains(&number))
-                || transaction
-                    .interim_responses
-                    .iter()
-                    .any(|response| response.packet_numbers.contains(&number))
-        });
+    if focus.is_some() {
+        lines.push(Line::raw(EXCHANGE_KEYS));
+    }
+    for transaction in focused(&report.transactions, focus) {
+        let selected = focus.is_some();
         lines.push(Line::raw(""));
         lines.push(Line::styled(
             format!(
@@ -110,6 +102,15 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
     );
 }
 
+const EXCHANGE_KEYS: &str = "Left/Right exchanges in frame  Enter next frame  u pin exchange";
+
+fn focused<T>(transactions: &[T], focus: Option<usize>) -> &[T] {
+    focus
+        .and_then(|index| transactions.get(index))
+        .map(std::slice::from_ref)
+        .unwrap_or(transactions)
+}
+
 fn draw_http2(
     f: &mut Frame,
     app: &App,
@@ -130,7 +131,11 @@ fn draw_http2(
     if let Some(last) = report.goaway_stream {
         lines.push(Line::from(format!("GOAWAY last stream: {last}")));
     }
-    for transaction in &report.transactions {
+    let focus = app.exchange_index(&report.transactions, None);
+    if focus.is_some() {
+        lines.push(Line::raw(EXCHANGE_KEYS));
+    }
+    for transaction in focused(&report.transactions, focus) {
         lines.push(Line::raw(""));
         lines.push(Line::styled(
             format!(

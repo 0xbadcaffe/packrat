@@ -71,7 +71,11 @@ impl App {
             .unwrap_or(0)
     }
 
-    pub(crate) fn cycle_dns_exchange(&mut self, forward: bool) {
+    pub(crate) fn cycle_exchange(&mut self, forward: bool) {
+        if !self.is_dns_selection() {
+            self.visit_http(Some(forward), false);
+            return;
+        }
         let Some(exchanges) = self
             .active_investigation_packet()
             .and_then(|packet| self.query_core(|core| self.dns_exchanges(core, packet)))
@@ -132,16 +136,22 @@ impl App {
         includes_frame.then_some(exchange)
     }
 
+    pub(crate) fn is_dns_selection(&self) -> bool {
+        self.active_investigation_packet().is_some_and(|packet| {
+            packet.protocol.eq_ignore_ascii_case("DNS")
+                || packet.src_port == Some(53)
+                || packet.dst_port == Some(53)
+        })
+    }
+
     pub(crate) fn visit_transaction(&mut self, collect: bool) {
+        if !self.is_dns_selection() {
+            self.visit_http(None, collect);
+            return;
+        }
         let Some(packet) = self.active_investigation_packet() else {
             return;
         };
-        if !packet.protocol.eq_ignore_ascii_case("DNS")
-            && packet.src_port != Some(53)
-            && packet.dst_port != Some(53)
-        {
-            return;
-        }
         let current = packet.no;
         let exchange = self.query_core(|core| {
             let mut exchanges = self.dns_exchanges(core, packet);

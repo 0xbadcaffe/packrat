@@ -73,6 +73,7 @@ mod inspection_snapshot;
 mod inspection_tools;
 mod investigation;
 mod investigation_dns;
+mod investigation_http;
 mod live_dispatch;
 mod view;
 pub use view::AppView;
@@ -251,6 +252,7 @@ pub struct App {
     pub investigation_scroll: usize,
     investigation_scroll_feedback: std::cell::Cell<Option<(usize, usize)>>,
     dns_transaction_selection: Option<investigation_dns::DnsSelection>,
+    http_selection: Option<(u64, usize)>,
     pub header_cursor: usize,
     pub byte_cursor: usize,
     pub header_searching: bool,

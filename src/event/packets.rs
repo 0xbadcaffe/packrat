@@ -37,10 +37,14 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
             app.visit_transaction(true);
         }
         KeyCode::Left if app.investigation_view == InvestigationView::Transactions => {
-            app.cycle_dns_exchange(false);
+            app.cycle_exchange(false);
         }
         KeyCode::Right if app.investigation_view == InvestigationView::Transactions => {
-            app.cycle_dns_exchange(true);
+            app.cycle_exchange(true);
+        }
+        KeyCode::Char('t') => {
+            app.investigation_view = InvestigationView::Transactions;
+            app.investigation_scroll = 0;
         }
         KeyCode::Char('[') => app.investigation_prev_view(),
         KeyCode::Char(']') => app.investigation_next_view(),

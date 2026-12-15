@@ -57,6 +57,34 @@ fn app() -> App {
 }
 
 #[test]
+fn pipeline_selection_follows_only_the_chosen_response_and_wraps() {
+    let mut app = App::new_for_test();
+    let requests =
+        b"GET /a HTTP/1.1\r\nHost: example\r\n\r\nGET /b HTTP/1.1\r\nHost: example\r\n\r\n";
+    let reply = b"HTTP/1.1 204 No Content\r\n\r\n";
+    app.inject_packet(support::tcp(1, 100, 0x18, requests, false));
+    app.inject_packet(support::tcp(2, 500, 0x18, reply, true));
+    app.inject_packet(support::tcp(3, 500 + reply.len() as u32, 0x18, reply, true));
+    app.worklist.pin_packet(&app.packets[0]).unwrap();
+    app.active_tab = Tab::Investigate;
+    key(&mut app, KeyCode::Char('t'));
+    assert_eq!(app.investigation_view, InvestigationView::Transactions);
+    assert!(screen(&app, 120, 32).contains("GET /a"));
+    key(&mut app, KeyCode::Right);
+    assert!(screen(&app, 120, 32).contains("GET /b"));
+    key(&mut app, KeyCode::Char('u'));
+    assert_eq!(app.worklist.packet_nos(), [1, 3]);
+    assert_eq!(app.worklist.active_packet_no(), Some(1));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(3));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(1));
+    assert!(screen(&app, 120, 32).contains("GET /b"));
+    key(&mut app, KeyCode::Left);
+    assert!(screen(&app, 120, 32).contains("GET /a"));
+}
+
+#[test]
 fn transaction_view_displays_exchange_without_changing_packet_selection() {
     let mut app = app();
     let text = screen(&app, 140, 40);
@@ -132,4 +160,8 @@ fn multiplexed_exchange_headers_render_in_the_same_investigation_context() {
     ] {
         assert!(text.contains(label), "{text}");
     }
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(2));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.worklist.active_packet_no(), Some(1));
 }
