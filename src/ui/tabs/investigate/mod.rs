@@ -63,7 +63,7 @@ fn draw_context_header(f: &mut Frame, app: &App, area: Rect) {
     let title = format!("{} |{}", app.investigation_view.label(), title);
     let lines = vec![
         Line::styled(title, Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD)),
-        Line::styled("a add  n/p packet  F3 fields/bytes  t transactions  [/] views  w tray", Style::default().fg(C_FG3())),
+        Line::styled("a add  n/p packet  F3 fields/bytes  t transactions  o timeline  [/] views  w tray", Style::default().fg(C_FG3())),
     ];
     f.render_widget(
         Paragraph::new(lines)
@@ -351,5 +351,6 @@ mod findings;
 use findings::*;
 mod transactions;
 mod timing;
+mod ladder;
 mod transactions_dns;
 mod transactions_http3;

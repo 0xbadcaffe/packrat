@@ -59,7 +59,8 @@ fn app() -> App {
 #[test]
 fn flow_follows_payload_in_capture_order_but_not_unrelated_ack_frames() {
     let mut app = app();
-    app.investigation_view = InvestigationView::Flow;
+    key(&mut app, KeyCode::Char('o'));
+    assert!(screen(&app, 140, 40).contains("TCP payload timeline"));
     app.inject_packet(support::tcp(3, 200, 0x10, b"", false));
     assert!(screen(&app, 140, 40).contains("bytes 0.."));
     key(&mut app, KeyCode::Char('u'));

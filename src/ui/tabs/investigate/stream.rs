@@ -22,7 +22,7 @@ pub(super) fn draw_flow(f: &mut Frame, app: &App, packet: &Packet, area: Rect) {
 
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Length(6), Constraint::Min(0)])
+        .constraints([Constraint::Length(4), Constraint::Min(0)])
         .split(area);
 
     if rows.is_empty() {
@@ -51,10 +51,19 @@ pub(super) fn draw_flow(f: &mut Frame, app: &App, packet: &Packet, area: Rect) {
         f.render_widget(table, chunks[0]);
     }
 
-    draw_stream_context(f, app, chunks[1]);
+    let timeline = ladder::timeline(
+        app,
+        packet,
+        usize::from(chunks[1].height.saturating_sub(3)).min(9),
+    );
+    if app.active_investigation_stream().is_none() && !timeline.is_empty() {
+        render_wrapped_panel(f, app, timeline, "Conversation timeline", chunks[1]);
+    } else {
+        draw_stream_context(f, app, chunks[1], timeline);
+    }
 }
 
-pub(super) fn draw_stream_context(f: &mut Frame, app: &App, area: Rect) {
+fn draw_stream_context(f: &mut Frame, app: &App, area: Rect, timeline: Vec<Line<'static>>) {
     let Some(stream) = app.active_investigation_stream() else {
         f.render_widget(
             Paragraph::new("No reassembled TCP stream is available for this packet.\n\nFor UDP protocols such as DTLS, use Headers for record fields and Security/Encrypted for context.")
@@ -65,7 +74,8 @@ pub(super) fn draw_stream_context(f: &mut Frame, app: &App, area: Rect) {
         return;
     };
 
-    let mut lines = vec![
+    let mut lines = timeline;
+    lines.extend([
         Line::from(vec![Span::styled(stream.key.id(), heading())]),
         Line::from(format!(
             "A bytes: {}   B bytes: {}   Segments: {}   Closed: {}   s: follow stream",
@@ -87,7 +97,7 @@ pub(super) fn draw_stream_context(f: &mut Frame, app: &App, area: Rect) {
             stream.epoch_ambiguous
         )),
         Line::raw("Enter next payload frame  u pin TCP payload  t transactions"),
-    ];
+    ]);
     if app.offline_review() {
         lines.insert(
             0,

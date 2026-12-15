@@ -45,6 +45,10 @@ pub(super) fn handle_investigate(app: &mut App, key: KeyEvent) {
         KeyCode::Right if app.investigation_view == InvestigationView::Transactions => {
             app.cycle_exchange(true);
         }
+        KeyCode::Char('o') => {
+            app.investigation_view = InvestigationView::Flow;
+            app.investigation_scroll = 0;
+        }
         KeyCode::Char('t') => {
             app.investigation_view = InvestigationView::Transactions;
             app.investigation_scroll = 0;

@@ -17,17 +17,22 @@ impl AppView<'_> {
                 .all(same_capture)
                 .then_some(report);
         }
+        handshake::dtls(packet, self.nearby_evidence(packet.no))
+    }
+
+    pub(crate) fn nearby_evidence(&self, no: u64) -> impl Iterator<Item = &Packet> {
         let start = self
             .packets
-            .partition_point(|p| p.no < packet.no.saturating_sub(512));
-        let candidates = self
-            .packets
+            .partition_point(|p| p.no < no.saturating_sub(512));
+        self.packets
             .iter()
             .skip(start)
             .take(1025)
+            .filter(|p| self.worklist.retained_packet(p.no).is_none())
             .chain(self.worklist.retained_packets.values())
-            .filter(|p| same_capture(p.no));
-        handshake::dtls(packet, candidates)
+            .filter(move |p| {
+                no.abs_diff(p.no) <= 512 && self.dns_frame_origin(p.no) == self.dns_frame_origin(no)
+            })
     }
 }
 
