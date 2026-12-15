@@ -155,15 +155,15 @@ fn scoped_lookup_rejects_wrong_capture_rows_with_the_same_frame_number() {
     writer.append_scoped("legacy", &[frame(4)]).unwrap();
     let mut legacy = frame(4);
     legacy.bytes.clear();
-    writer.db.execute("UPDATE packets SET metadata=?1 WHERE id=4", [serde_json::to_string(&legacy).unwrap()]).unwrap();
-    let metadata: String = writer.db.query_row("SELECT metadata FROM packets WHERE id=2", [], |row| row.get(0)).unwrap();
+    writer.sqlite_writer().unwrap().db.execute("UPDATE packets SET metadata=?1 WHERE id=4", [serde_json::to_string(&legacy).unwrap()]).unwrap();
+    let metadata: String = writer.sqlite_writer().unwrap().db.query_row("SELECT metadata FROM packets WHERE id=2", [], |row| row.get(0)).unwrap();
     let old_reader_packet: Packet = serde_json::from_str(&metadata).unwrap();
     assert_eq!(old_reader_packet.no, 7);
     let mut reader = PacketArchive::open_readonly(&path).unwrap();
     assert_eq!(reader.packet_for_capture("legacy", 7).unwrap().unwrap().bytes, [4]);
     assert_eq!(reader.packet_for_capture("capture-a", 7).unwrap().unwrap().bytes, [1]);
     for wrong_row in [2, 3] {
-        writer.db.execute("UPDATE capture_frames SET packet_id=?1 WHERE capture_id='capture-a'", [wrong_row]).unwrap();
+        writer.sqlite_writer().unwrap().db.execute("UPDATE capture_frames SET packet_id=?1 WHERE capture_id='capture-a'", [wrong_row]).unwrap();
         assert!(reader.packet_for_capture("capture-a", 7).unwrap_err().contains("scope"));
         assert_eq!(reader.packet_for_capture("capture-b", 7).unwrap().unwrap().bytes, [2]);
     }
@@ -177,7 +177,7 @@ fn scoped_lookup_does_not_guess_for_legacy_archives() {
     let packet = parse_ethernet(&[1, 2, 3], 7, 1.0);
     let mut writer = PacketArchive::open(path).unwrap();
     writer.append(&[packet.clone()]).unwrap();
-    writer.db.execute("DROP TABLE capture_frames", []).unwrap();
+    writer.sqlite_writer().unwrap().db.execute("DROP TABLE capture_frames", []).unwrap();
     drop(writer);
 
     let mut reader = PacketArchive::open_readonly(path).unwrap();
@@ -348,7 +348,7 @@ fn legacy_archives_with_frames_or_unindexed_bytes_cannot_be_claimed_as_alert_onl
         if indexed {
             writer.append(&[parse_ethernet(&[1, 2, 3], 1, 1.0)]).unwrap();
         }
-        writer.db.execute("DROP TABLE archive_retention", []).unwrap();
+        writer.sqlite_writer().unwrap().db.execute("DROP TABLE archive_retention", []).unwrap();
         drop(writer);
         if !indexed {
             std::fs::write(path.join("packets.bin"), [1, 2, 3]).unwrap();
