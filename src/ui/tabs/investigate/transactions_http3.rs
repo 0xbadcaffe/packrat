@@ -5,17 +5,7 @@ use crate::analysis::transactions::{
 };
 
 pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
-    let report = if app.background_analysis_enabled() {
-        app.transaction_http3_inspection()
-            .map(|snapshot| snapshot.conversation.clone())
-    } else {
-        app.active_investigation_packet().and_then(|packet| {
-            let tracker = &app.core.quic_scope.http3;
-            tracker
-                .conversation(tracker.connection_for_packet(packet.no)?)
-                .map(std::sync::Arc::new)
-        })
-    };
+    let report = app.http3_report();
     let Some(report) = report else {
         let detail = app
             .core
@@ -41,6 +31,25 @@ pub(super) fn draw(f: &mut Frame, app: &App, area: Rect) {
         ),
         heading(),
     )];
+    if let Some(packet) = app.active_investigation_packet() {
+        let groups = report.evidence_for_frame(packet.no);
+        if let Some(index) = app.exchange_index(&groups, None) {
+            let group = &groups[index];
+            lines.push(Line::raw(
+                "Left/Right group  Enter next completion  u pin completions",
+            ));
+            lines.push(Line::styled(
+                format!(
+                    "> {} ({}/{})  Completion packets {:?}",
+                    group.label,
+                    index + 1,
+                    groups.len(),
+                    group.frames
+                ),
+                heading(),
+            ));
+        }
+    }
     for limitation in &report.limitations {
         lines.push(Line::styled(
             limitation.clone(),

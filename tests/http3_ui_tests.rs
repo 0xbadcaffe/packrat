@@ -23,6 +23,48 @@ fn drain(app: &mut App) {
 }
 
 #[test]
+fn quic_navigation_pins_only_authenticated_completion_frames() {
+    use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+    use packrat_tui::analysis::transactions::http3::Http3Sender::Server;
+    let mut app = App::new_for_test();
+    for no in 1..=3 {
+        app.inject_packet(quic_packet(no));
+    }
+    app.configure_core(|core| {
+        let tracker = &mut core.quic_scope.http3;
+        tracker
+            .ingest_authenticated(
+                batch(vec![
+                    header_event(Client, 0, request()),
+                    finished(Client, 10),
+                ]),
+                1,
+            )
+            .unwrap();
+        tracker
+            .ingest_authenticated(
+                batch(vec![
+                    header_event(Server, 0, headers(&[(":status", "204")])),
+                    finished(Server, 10),
+                ]),
+                3,
+            )
+            .unwrap();
+    });
+    app.selected = Some(0);
+    app.open_selected_packet_investigation();
+    app.investigation_view = InvestigationView::Transactions;
+    for code in [KeyCode::Char('u'), KeyCode::Enter] {
+        packrat_tui::event::handle(
+            &mut app,
+            Event::Key(KeyEvent::new(code, KeyModifiers::NONE)),
+        );
+        assert_eq!(app.worklist.packet_nos(), [1, 3]);
+    }
+    assert_eq!(app.worklist.active_packet_no(), Some(3));
+}
+
+#[test]
 fn authenticated_http3_headers_render_from_the_selected_packet_snapshot() {
     let directory = tempfile::tempdir().unwrap();
     let program = helper(

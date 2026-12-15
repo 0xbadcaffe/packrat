@@ -28,10 +28,6 @@ impl App {
             self.set_status("Select a packet to follow its exchange");
             return;
         };
-        if packet.protocol.eq_ignore_ascii_case("QUIC") {
-            self.set_status("Packet navigation is unavailable for HTTP/3");
-            return;
-        }
         let current = packet.no;
         let selection = self
             .try_view()
@@ -52,7 +48,34 @@ impl App {
 }
 
 impl AppView<'_> {
+    pub(crate) fn http3_report(
+        &self,
+    ) -> Option<std::sync::Arc<crate::analysis::transactions::http3::Http3Conversation>> {
+        let frame = self.active_investigation_packet()?.no;
+        let tracker = &self.core.quic_scope.http3;
+        let id = tracker.connection_for_packet(frame)?;
+        if self.background_analysis_enabled() {
+            let snapshot = self.transaction_http3_inspection()?;
+            return (snapshot.conversation.connection_id == id
+                && tracker.connection_revision(id) == Some(snapshot.revision))
+            .then(|| snapshot.conversation.clone());
+        }
+        tracker.conversation(id).map(std::sync::Arc::new)
+    }
+
     fn http_evidence(&self, forward: Option<bool>) -> Option<(usize, Vec<u64>)> {
+        let packet = self.active_investigation_packet()?;
+        if packet.protocol.eq_ignore_ascii_case("QUIC") {
+            let report = self.http3_report()?;
+            let groups = report.evidence_for_frame(packet.no);
+            let index = self.exchange_index(&groups, forward)?;
+            let mut frames = groups[index].evidence_frames();
+            frames.retain(|&frame| {
+                self.core.quic_scope.http3.connection_for_packet(frame)
+                    == Some(report.connection_id.as_str())
+            });
+            return Some((index, frames));
+        }
         let snapshot = self.transaction_inspection();
         let stream = if self.background_analysis_enabled() {
             snapshot?.stream.as_ref()

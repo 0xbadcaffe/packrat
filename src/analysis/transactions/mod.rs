@@ -4,7 +4,7 @@ use crate::analysis::stream::ReassembledStream;
 
 mod framing;
 mod evidence;
-pub use evidence::ExchangeEvidence;
+pub use evidence::{ExchangeEvidence, QuicEvidence};
 mod http;
 mod http2;
 mod http2_headers;
