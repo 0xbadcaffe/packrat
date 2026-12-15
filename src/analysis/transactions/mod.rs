@@ -3,6 +3,8 @@
 use crate::analysis::stream::ReassembledStream;
 
 mod framing;
+mod evidence;
+pub use evidence::ExchangeEvidence;
 mod http;
 mod http2;
 mod http2_headers;
