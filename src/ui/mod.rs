@@ -103,6 +103,9 @@ pub fn draw_view(f: &mut Frame, app: &App) {
     if let Some(lab) = &app.byte_lab {
         byte_lab::draw(f, lab);
     }
+    if app.actions.is_some() {
+        view_menu::draw_actions(f, app);
+    }
     if app.alert_overlay_open {
         incident_overlay::draw(f, app);
     }
@@ -183,6 +186,7 @@ fn draw_titlebar(f: &mut Frame, app: &App, area: Rect) {
 
 fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
     let line = Line::from(vec![
+        Span::styled(if app.picking_iface { "" } else { " [F1 Actions]" }, Style::default().fg(C_YELLOW())),
         Span::styled(" [F2 Navigate] ", Style::default().fg(C_CYAN())),
         Span::styled(
             format!(" {} > {} ", app.active_tab.workspace().label(), app.active_tab.label()),
@@ -333,13 +337,9 @@ fn draw_statusbar(f: &mut Frame, app: &App, area: Rect) {
 
     let hints = if let Some(ref msg) = app.status_msg {
         Span::styled(format!("│ {} ", msg), Style::default().fg(C_YELLOW()).add_modifier(Modifier::BOLD))
-    } else if app.active_tab == Tab::Craft {
-        Span::styled("F2:views  ?:search  h:help  q:quit", Style::default().fg(C_FG3()))
-    } else if app.active_tab == Tab::Analysis {
-        Span::styled("v:investigate  F2:navigate  ?:search  h:help", Style::default().fg(C_FG3()))
     } else {
         Span::styled(
-            "F2:navigate  m:mark  Enter:investigate  [/]:screen  ,:settings  ?:search  h:help  q:quit",
+            "F1 or : Actions   Esc Back   q Quit",
             Style::default().fg(C_FG3()),
         )
     };

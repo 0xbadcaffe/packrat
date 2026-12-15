@@ -57,6 +57,22 @@ fn app() -> App {
 }
 
 #[test]
+fn actions_render_and_scroll_on_short_terminals() {
+    let mut app = app();
+    key(&mut app, KeyCode::F(1));
+    assert!(screen(&app, 80, 12).contains("Follow next evidence packet"));
+    key(&mut app, KeyCode::End);
+    assert!(screen(&app, 40, 7).contains("Keyboard help"));
+    for c in "zzzzz".chars() {
+        key(&mut app, KeyCode::Char(c));
+    }
+    assert!(screen(&app, 40, 7).contains("No matching actions"));
+    screen(&app, 1, 1);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.active_investigation_packet().unwrap().no, 1);
+}
+
+#[test]
 fn correlation_can_jump_to_the_same_field_in_the_other_direction() {
     let mut app = app();
     key(&mut app, KeyCode::Char('u'));

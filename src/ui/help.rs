@@ -25,6 +25,7 @@ pub fn draw(f: &mut Frame, app: &App) {
             ("g",            "Jump to top"),
             ("G",            "Jump to bottom"),
             ("PgDn / PgUp",  "Page down / up"),
+            ("F1 or :",      "Open actions for this view; type to filter"),
             ("F2",           "Open Navigate"),
             ("← / →",        "In Navigate: switch workspace"),
             ("Esc",          "Close Navigate or return to the previous view"),

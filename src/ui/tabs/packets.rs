@@ -124,7 +124,7 @@ fn draw_packet_list(f: &mut Frame, app: &App, area: Rect) {
             .border_type(BorderType::Plain)
             .border_style(Style::default().fg(C_BORDER()))
             .title(Span::styled(
-                format!(" Packets [{}/{}]  F3 panes  m pin  v investigation ", app.filtered.len(), app.packets.len()),
+                format!(" Packets [{}/{}]  Enter Investigate   Tab Change pane ", app.filtered.len(), app.packets.len()),
                 Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD),
             )))
         .style(Style::default().bg(C_BG()));

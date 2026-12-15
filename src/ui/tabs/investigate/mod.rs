@@ -63,7 +63,7 @@ fn draw_context_header(f: &mut Frame, app: &App, area: Rect) {
     let title = format!("{} |{}", app.investigation_view.label(), title);
     let lines = vec![
         Line::styled(title, Style::default().fg(C_CYAN()).add_modifier(Modifier::BOLD)),
-        Line::styled("F3 fields/bytes  r correlate field  t transactions  o timeline  [/] views  w tray  a add  n/p packet", Style::default().fg(C_FG3())),
+        Line::styled("F1 Actions    Tab Fields / Bytes    F7 / F8 Previous / Next packet", Style::default().fg(C_FG3())),
     ];
     f.render_widget(
         Paragraph::new(lines)

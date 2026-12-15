@@ -34,6 +34,11 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         return false;
     }
 
+    if app.actions.is_some() {
+        app.action_key(key);
+        return false;
+    }
+
     if app.byte_lab.is_some() {
         app.lab_key(key.code);
         return false;
@@ -182,6 +187,14 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         }
         return false;
     }
+    if app.active_tab == Tab::Investigate && app.correlation.is_some() {
+        handle_investigate(app, key);
+        return false;
+    }
+    if !in_text_mode && !app.picking_iface && matches!(key.code, KeyCode::F(1) | KeyCode::Char(':')) {
+        app.open_actions();
+        return false;
+    }
     if !in_text_mode && !app.picking_iface && matches!(app.active_tab, Tab::Packets | Tab::Investigate) {
         if app.inspecting_bytes() && key.modifiers.contains(KeyModifiers::SHIFT)
             && matches!(key.code, KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down
@@ -197,9 +210,7 @@ pub fn handle(app: &mut App, event: Event) -> bool {
         }
         match key.code {
             KeyCode::Char('g' | 'f') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                app.packet_find.open = true;
-                app.packet_find.jump = key.code == KeyCode::Char('g');
-                app.packet_find.input.clear();
+                app.open_packet_find(key.code == KeyCode::Char('g'));
                 return false;
             }
             KeyCode::F(4) | KeyCode::F(5) => {

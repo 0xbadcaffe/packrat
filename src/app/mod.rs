@@ -76,6 +76,7 @@ mod investigation_dns;
 mod investigation_evidence;
 mod investigation_http;
 mod correlation;
+mod actions;
 mod live_dispatch;
 mod view;
 pub use view::AppView;
@@ -246,6 +247,7 @@ pub struct App {
     pub theme_picker_cursor: usize,
     /// Navigation picker state.
     pub view_menu_open: bool,
+    pub(crate) actions: Option<actions::Actions>,
     pub view_menu_workspace: Workspace,
     pub view_menu_cursor: usize,
     pub about_open: bool,

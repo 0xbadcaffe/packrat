@@ -14,6 +14,37 @@ use crate::ui::theme::*;
 
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
+pub(super) fn draw_actions(f: &mut Frame, app: &App) {
+    let Some(menu) = &app.actions else {return};
+    let area = f.area();
+    let width = area.width.min(60);
+    let height = area.height.min(16);
+    let popup = Rect::new(area.x + (area.width-width)/2, area.y+(area.height-height)/2,width,height);
+    let count = menu.matches().count();
+    let visible = height.saturating_sub(3) as usize;
+    let start = menu.selected.saturating_add(1).saturating_sub(visible);
+    let position = if count == 0 {0} else {menu.selected+1};
+    let title = format!(" Actions | {}   {position}/{count} ",app.active_tab.label());
+    let block = Block::default().borders(Borders::ALL).border_type(BorderType::Rounded)
+        .title(title).title_bottom(" Up/Down select   Enter run   Esc cancel ")
+        .border_style(Style::default().fg(C_CYAN())).style(Style::default().bg(C_BG2()));
+    let mut rows = vec![ListItem::new(if menu.query.is_empty() {
+        "  Type to filter...".into()
+    } else { format!("  / {}",menu.query) }).style(Style::default().fg(C_YELLOW()))];
+    for (index,item) in menu.matches().enumerate().skip(start).take(visible) {
+        let selected = index==menu.selected;
+        let mark = if selected {">"} else {" "};
+        let label = if width >= 54 {format!(" {mark} {:<39} {}",item.name,item.shortcut)}
+            else {format!(" {mark} {}",item.name)};
+        let style = if selected {Style::default().fg(C_CYAN()).bg(C_SEL_BG()).add_modifier(Modifier::BOLD)}
+            else {Style::default().fg(C_FG())};
+        rows.push(ListItem::new(label).style(style));
+    }
+    if count == 0 {rows.push(ListItem::new("  No matching actions"));}
+    f.render_widget(Clear,popup);
+    f.render_widget(List::new(rows).block(block),popup);
+}
+
 pub fn draw(f: &mut Frame, app: &App) {
     let workspace = app.view_menu_workspace;
     let views = workspace.views();
